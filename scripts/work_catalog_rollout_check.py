@@ -18,6 +18,8 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution fallba
     from operations_check import fetch_json
 
 REPORT_PATH = Path('artifacts/work_catalog_rollout_report.json')
+FETCH_MAX_ATTEMPTS = 3
+FETCH_RETRY_BACKOFF_SECONDS = 5
 
 
 def _env_int(environ: Mapping[str, str], name: str, default: int, *, minimum: int = 0) -> int:
@@ -26,6 +28,20 @@ def _env_int(environ: Mapping[str, str], name: str, default: int, *, minimum: in
     except (TypeError, ValueError):
         value = default
     return max(minimum, value)
+
+
+def _fetch_with_retries(
+    getter: Callable[[str], dict[str, Any]],
+    path: str,
+    sleep_fn: Callable[[float], None],
+) -> dict[str, Any]:
+    for attempt in range(FETCH_MAX_ATTEMPTS):
+        try:
+            return getter(path)
+        except Exception:
+            if attempt + 1 == FETCH_MAX_ATTEMPTS:
+                raise
+            sleep_fn(FETCH_RETRY_BACKOFF_SECONDS)
 
 
 def _migration_errors(migration: Mapping[str, Any]) -> list[str]:
@@ -183,7 +199,7 @@ def collect_report(
     payloads = []
     started = monotonic_fn()
     for index in range(samples):
-        payloads.append(getter('/api/admin/works_health'))
+        payloads.append(_fetch_with_retries(getter, '/api/admin/works_health', sleep_fn))
         if index + 1 < samples:
             sleep_fn(interval_seconds)
     elapsed = monotonic_fn() - started
