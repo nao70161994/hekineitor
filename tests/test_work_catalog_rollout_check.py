@@ -168,7 +168,7 @@ class WorkCatalogRolloutCheckTests(unittest.TestCase):
                     if attempts <= 2:
                         now += 28
                     if attempts == 1:
-                        raise TimeoutError("synthetic cold start")
+                        raise TimeoutError('synthetic cold start')
                     return migration_payload()
 
                 report = work_catalog_rollout_check.collect_report(
