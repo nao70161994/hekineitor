@@ -151,6 +151,38 @@ class WorkCatalogRolloutCheckTests(unittest.TestCase):
         self.assertEqual(calls, ['/api/admin/works_health', '/api/admin/works_health'])
         self.assertEqual(sleeps, [3])
 
+    def test_first_fetch_retry_does_not_extend_observation_window(self):
+        for samples, expected_seconds, expected_ok in ((1, 0, False), (2, 5, False), (12, 55, True)):
+            with self.subTest(samples=samples):
+                now = 0.0
+                attempts = 0
+
+                def sleep(seconds):
+                    nonlocal now
+                    now += seconds
+
+                def get(path):
+                    nonlocal now, attempts
+                    self.assertEqual('/api/admin/works_health', path)
+                    attempts += 1
+                    if attempts <= 2:
+                        now += 28
+                    if attempts == 1:
+                        raise TimeoutError("synthetic cold start")
+                    return migration_payload()
+
+                report = work_catalog_rollout_check.collect_report(
+                    environ={'WORK_CATALOG_OBSERVATION_SAMPLES': str(samples)},
+                    json_getter=get,
+                    sleep_fn=sleep,
+                    monotonic_fn=lambda: now,
+                )
+                self.assertEqual(samples + 1, attempts)
+                self.assertEqual(samples, report['sample_count'])
+                self.assertEqual(expected_seconds, report['observation_seconds'])
+                self.assertEqual(expected_ok, report['automated_gate_ok'])
+                self.assertEqual(not expected_ok, 'observation_window_too_short' in report['errors'])
+
 
 if __name__ == '__main__':
     unittest.main()
