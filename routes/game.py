@@ -492,10 +492,23 @@ def back(ctx):
         return ctx.jsonify({'status': 'no_history'})
     asked.pop()
     previous_q = asked[-1]
-    answers.pop(str(previous_q), None)
+    removed_answer = answers.pop(str(previous_q), None)
     ctx.session['asked'] = asked
     ctx.session['answers'] = answers
-    ctx.session['idk_streak'] = 0
+    # A revised answer must count as one observation, not two. Keep only
+    # confidence observations that predate the undone answer.
+    if removed_answer is not None:
+        ctx.session['confidence_history'] = ctx.session.get('confidence_history', [])[:-1]
+    ctx.session.pop('last_stopping_assessment', None)
+    ctx.session.pop(_ANSWER_REPLAY_KEY, None)
+    # Unknown-answer recovery must reflect the answers still present after
+    # undo rather than starting a new streak on the next submission.
+    idk_streak = 0
+    for question_id in reversed(asked[:-1]):
+        if answers.get(str(question_id)) != 0:
+            break
+        idk_streak += 1
+    ctx.session['idk_streak'] = idk_streak
     ctx.session['idk_recovery_count'] = 0
     ctx.session.pop('provisional_result', None)
     count = max(0, len(asked) - 1)

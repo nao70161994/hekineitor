@@ -185,6 +185,61 @@ class TestGameSessionFlow(APITestCase):
         if data2.get('action') == 'question':
             self.assertNotEqual(data2['question_id'], q0)
 
+    def test_back_does_not_count_one_answer_twice_for_stable_leader(self):
+        from app import engine as app_engine
+
+        raw_probabilities = [0.0] * len(app_engine.fetishes)
+        raw_probabilities[0] = 0.06
+        raw_probabilities[1] = 0.03
+        for index in range(2, 92):
+            raw_probabilities[index] = 0.91 / 90
+        top_id = app_engine.fetishes[0]['id']
+        with self.client.session_transaction() as sess:
+            sess['started'] = True
+            sess['answers'] = {str(i): 1.0 for i in range(19)}
+            sess['asked'] = list(range(20))
+            sess['idk_streak'] = 0
+            sess['confidence_history'] = [{'top_id': top_id}] * 2
+        with (
+            patch.object(app_engine, 'posteriors', return_value=raw_probabilities),
+            patch.object(app_engine, 'best_disambiguating_question', return_value=20),
+        ):
+            first = self.client.post('/api/answer', json={'question_id': 19, 'answer': 1.0})
+            self.assertEqual(first.get_json()['action'], 'question')
+            self.assertEqual(self.client.post('/api/back').get_json()['question_id'], 19)
+            revised = self.client.post('/api/answer', json={'question_id': 19, 'answer': 0.5})
+            self.assertEqual(revised.get_json()['action'], 'question')
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess['last_stopping_assessment']['stable_answers'], 3)
+
+    def test_back_recalculates_remaining_unknown_streak_and_invalidates_replay(self):
+        from app import engine as app_engine
+
+        with self.client.session_transaction() as sess:
+            sess['asked'] = [0, 1, 2, 3]
+            sess['answers'] = {'0': 1.0, '1': 0.0, '2': 0.0}
+            sess['idk_streak'] = 2
+        with patch.object(app_engine, 'best_question', return_value=4):
+            answered = self.client.post(
+                '/api/answer',
+                json={'question_id': 3, 'answer': 0, 'answer_request_id': 'answer_undo_streak_001'},
+            )
+            self.assertEqual(answered.get_json()['action'], 'question')
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess['idk_streak'], 3)
+            restored = self.client.post('/api/back')
+            self.assertEqual(restored.get_json()['question_id'], 3)
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess['idk_streak'], 2)
+                self.assertNotIn('last_answer_request', sess)
+            revised = self.client.post(
+                '/api/answer',
+                json={'question_id': 3, 'answer': 0, 'answer_request_id': 'answer_undo_streak_002'},
+            )
+            self.assertEqual(revised.get_json()['action'], 'question')
+            with self.client.session_transaction() as sess:
+                self.assertEqual(sess['idk_streak'], 3)
+
     def test_back_restores_exact_shown_question_context(self):
         from app import engine as app_engine
 
