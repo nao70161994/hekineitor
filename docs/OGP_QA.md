@@ -42,3 +42,10 @@
 ## Execution Log
 
 See [`QA.md`](QA.md) for the current automation boundary. Record X / LINE / Discord checks against the deployed URL in the PR or release record.
+
+## 障害時と保存済み結果の確認
+
+- 通常の監視対象は `/ogp.png`。登録名が存在するかに依存しない。未知名の PNG/SVG は JSON 404。
+- 以前保存した検証済み結果の画像は `/r/<share_id>/ogp.png`。結果名が後から変わっても保存時の名前とスコアを表示する。
+- 描画不能時は空の画像を正常としてキャッシュせず、HTTP 503・no-storeで再試行可能にする。
+- 監視時には画像全体を4 MiBまで読み、1200×630 PNGであること、デコードできること、単色でないことを確認。Pillowはrequirements.txtの固定版を使う。Xでの実プレビューは別途確認する。

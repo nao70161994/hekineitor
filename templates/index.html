@@ -142,7 +142,7 @@
   <!-- スタート画面 -->
   <section id="start-screen" aria-labelledby="start-title">
     <p class="start-eyebrow">🔮 へきネイターの推理室</p>
-    <h2 id="start-title" class="screen-title">あなたの「好き」、見抜けるかも</h2>
+    <h2 id="start-title" class="screen-title" tabindex="-1">あなたの「好き」、見抜けるかも</h2>
     <p class="start-intro">答えるほど、魔人の推理が冴えていく。</p>
     <button class="btn btn-start" data-action="start-game">診断をはじめる</button>
     <p class="start-meta">20〜30問・約3〜5分</p>
@@ -183,7 +183,7 @@
     </div>
     <p class="genie-line" id="genie-line" aria-live="polite">あなたの答えから、少しずつ輪郭を探しているよ。</p>
     <div id="answer-status" class="answer-status" role="status" aria-live="polite"></div>
-    <button id="answer-reconcile" class="btn btn-idk answer-reconcile hidden" data-action="retry-pending-answer">同じ回答IDで状態を確認する</button>
+    <button id="answer-reconcile" class="btn btn-idk answer-reconcile hidden" data-action="retry-pending-answer">送信状況を確認</button>
   </section>
 
   <!-- 結果画面 -->

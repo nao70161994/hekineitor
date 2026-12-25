@@ -1,7 +1,6 @@
 import html as _html
 import io
 import os
-import zlib
 
 OGP_WIDTH = 1200
 OGP_HEIGHT = 630
@@ -181,27 +180,8 @@ def _split_ogp_name(name):
     return [name]
 
 
-def _png_chunk(kind, data):
-    body = kind + data
-    return len(data).to_bytes(4, 'big') + body + zlib.crc32(body).to_bytes(4, 'big')
-
-
-def _minimal_png(width=OGP_WIDTH, height=OGP_HEIGHT):
-    row = b'\x00' + b'\x0d\x1b\x2a' * width
-    raw = row * height
-    return (
-        b'\x89PNG\r\n\x1a\n'
-        + _png_chunk(b'IHDR', width.to_bytes(4, 'big') + height.to_bytes(4, 'big') + b'\x08\x02\x00\x00\x00')
-        + _png_chunk(b'IDAT', zlib.compress(raw, 6))
-        + _png_chunk(b'IEND', b'')
-    )
-
-
 def generate_png(name, prob):
-    try:
-        from PIL import Image, ImageDraw
-    except ImportError:
-        return _minimal_png()
+    from PIL import Image, ImageDraw
 
     accent = (233, 76, 96)
     accent_soft = (245, 166, 35)
@@ -267,7 +247,7 @@ def generate_png_safe(name, prob):
     try:
         return generate_png(name, prob)
     except Exception:
-        return _minimal_png()
+        return None
 
 
 def render_svg(name, prob):

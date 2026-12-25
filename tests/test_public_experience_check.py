@@ -1,9 +1,9 @@
 import json
-import struct
 
 import pytest
 
 from scripts import public_experience_check
+from tests._ogp_test_support import sample_card
 
 
 def _response(content_type, body):
@@ -46,8 +46,7 @@ def _fake_fetcher(url, _headers):
         ).encode()
         return _response('text/html; charset=utf-8', body)
     if url.startswith(f'{base}/ogp.png?'):
-        body = public_experience_check.PNG_SIGNATURE + b'\0\0\0\rIHDR' + struct.pack('>II', 1200, 630) + b'png'
-        return _response('image/png', body)
+        return _response('image/png', sample_card())
     if url == f'{base}/manifest.json':
         body = json.dumps(
             {

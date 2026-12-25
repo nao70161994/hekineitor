@@ -91,9 +91,11 @@ function showStart() {
 }
 
 function showSessionExpired() {
-  showToast('セッションが切れました。もう一度スタートしてください。', '#7f8c8d', 8000);
-  show('start-screen');
-  setGenieState('idle');
+  showStart();
+  const hasDraft = document.querySelector('#resume-banner:not(.hidden)');
+  showToast(hasDraft
+    ? '接続が切れました。「続きから遊ぶ」で保存した回答から再開できます。'
+    : '接続が切れました。もう一度診断をはじめてください。', '#7f8c8d', 8000);
 }
 
 async function skipTeach() {

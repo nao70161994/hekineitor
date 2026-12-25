@@ -6,12 +6,15 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import struct
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+try:
+    from scripts.ogp_validation import MAX_OGP_BYTES, validate_ogp_image
+except ModuleNotFoundError:  # direct script execution
+    from ogp_validation import MAX_OGP_BYTES, validate_ogp_image
+
 RESULT_QUERY = urllib.parse.urlencode({'f': '眼鏡', 'p': '88', 'd': 'テスト'})
 REQUIRED_META = (
     'og:title',
@@ -41,7 +44,11 @@ def _validate_target(base_url: str, expected_host: str) -> str:
 def _fetch(url: str, headers: dict[str, str]):
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=60) as response:
-        return response.status, {key.lower(): value for key, value in response.headers.items()}, response.read()
+        return (
+            response.status,
+            {key.lower(): value for key, value in response.headers.items()},
+            response.read(MAX_OGP_BYTES + 1),
+        )
 
 
 def _meta(html: str) -> dict[str, str]:
@@ -127,12 +134,8 @@ def build_report(base_url: str, expected_host: str, *, fetcher=_fetch) -> dict:
     image_url = crawler_meta['browser']['og:image'].replace('&amp;', '&')
     status, headers, body = fetcher(image_url, {'Accept': 'image/png'})
     _require_response(status, headers, body, content_type='image/png')
-    if not body.startswith(PNG_SIGNATURE) or len(body) < 24:
-        raise RuntimeError('OGP response is not a valid PNG header')
-    width, height = struct.unpack('>II', body[16:24])
-    if (width, height) != (1200, 630):
-        raise RuntimeError(f'OGP PNG dimensions are {width}x{height}')
-    checks.append({'name': 'ogp_png', 'status': 'passed', 'width': width, 'height': height, 'bytes': len(body)})
+    validate_ogp_image(body)
+    checks.append({'name': 'ogp_png', 'status': 'passed', 'width': 1200, 'height': 630, 'bytes': len(body)})
 
     status, headers, body = fetcher(f'{base_url}/manifest.json', {'Accept': 'application/manifest+json'})
     _require_response(status, headers, body, content_type='application/manifest+json')

@@ -515,7 +515,7 @@ class TestServiceInference(unittest.TestCase):
                 return [0.80, 0.50, 0.30]
 
             def get_related(self, source_db_id):
-                return []
+                return [{'fetish_id': 1, 'fetish_name': '除外候補'}]
 
             def get_answer_contributions(self, answers, fetish_idx):
                 return []
@@ -552,6 +552,21 @@ class TestServiceInference(unittest.TestCase):
         self.assertEqual(result['raw_probability'], 50.0)
         self.assertEqual(result['top_chart'][0]['fetish_id'], 2)
         self.assertEqual(result['top_chart'][0]['diversity_factor'], 1.4)
+
+        for group in ('profile', 'compound', 'related', 'top_chart'):
+            self.assertNotIn(1, [item['fetish_id'] for item in result[group]], msg=group)
+        self.assertNotEqual((result['runner_up'] or {}).get('fetish_id'), 1)
+
+        # With just one eligible result, never reintroduce blocked candidates as a compound.
+        ctx.session['exclude_ids'] = [1, 3]
+        single = inference.compute_guess(ctx, {})
+        self.assertEqual([row['fetish_id'] for row in single['top_chart']], [2])
+        self.assertEqual(single['compound'], [])
+        self.assertIsNone(single['runner_up'])
+
+        # The documented all-excluded fallback must still finish normally.
+        ctx.session['exclude_ids'] = [1, 2, 3]
+        self.assertEqual(inference.compute_guess(ctx, {})['fetish_id'], 1)
 
     def test_inference_exposure_adjusted_result_drives_side_effects(self):
         calls = []

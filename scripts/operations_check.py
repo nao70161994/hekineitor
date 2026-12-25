@@ -12,13 +12,15 @@ from urllib.request import Request, urlopen
 
 try:
     from scripts.ntfy_notifier import notify
+    from scripts.ogp_validation import MAX_OGP_BYTES, validate_ogp_image
 except ModuleNotFoundError:  # pragma: no cover - direct script execution fallback
     from ntfy_notifier import notify
+    from ogp_validation import MAX_OGP_BYTES, validate_ogp_image
 
 
 DEFAULT_BASE_URL = 'https://hekineitor.onrender.com'
 HEAVY_RESULTS = {'共依存', '激重感情', '共生関係', '執着'}
-PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+GENERIC_OGP_PATH = '/ogp.png'
 
 
 def _env_float(environ: Mapping[str, str], name: str, default: float) -> float:
@@ -59,7 +61,7 @@ def fetch_bytes(path: str, *, environ: Mapping[str, str] | None = None, timeout:
     url = f'{base_url(environ)}{path}'
     request = Request(url)
     with urlopen(request, timeout=timeout) as response:
-        return response.read(512)
+        return response.read(MAX_OGP_BYTES + 1)
 
 
 def report_json_getter(environ: Mapping[str, str]) -> Callable[[str], dict[str, Any]]:
@@ -364,11 +366,13 @@ def build_report(
 
     try:
         png = _with_retries(
-            lambda: bytes_getter('/ogp.png?f=health&p=88'),
+            lambda: bytes_getter(GENERIC_OGP_PATH),
             attempts=_env_int(environ, 'NTFY_OGP_RETRIES', 2),
         )
-        if not png.startswith(PNG_SIGNATURE):
-            critical.append('OGP PNG signature failure')
+        try:
+            validate_ogp_image(png)
+        except (OSError, ValueError, SyntaxError):
+            critical.append('OGP image missing, invalid, or blank')
     except Exception as exc:
         png_failed = exc
 
@@ -573,12 +577,12 @@ def build_report(
             health_failed = exc
     if admin_signal_available and png_failed:
         try:
-            png = _with_retries(lambda: bytes_getter('/ogp.png?f=health&p=88'), attempts=1)
-            if png.startswith(PNG_SIGNATURE):
-                png_failed = None
-            else:
-                critical.append('OGP PNG signature failure')
-                png_failed = None
+            png = _with_retries(lambda: bytes_getter(GENERIC_OGP_PATH), attempts=1)
+            try:
+                validate_ogp_image(png)
+            except (OSError, ValueError, SyntaxError):
+                critical.append('OGP image missing, invalid, or blank')
+            png_failed = None
         except Exception as exc:
             png_failed = exc
 

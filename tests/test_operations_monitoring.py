@@ -4,6 +4,7 @@ from urllib.error import HTTPError
 from urllib.request import Request
 
 from scripts import analytics_data_diff, daily_analytics_report, ntfy_notifier, operations_check
+from tests._ogp_test_support import sample_card
 
 
 class FakeResponse:
@@ -20,6 +21,29 @@ class FakeResponse:
 
 
 class OperationsMonitoringTests(unittest.TestCase):
+    def test_generic_probe_works_without_a_catalog_entry_and_rejects_legacy_blank_card(self):
+        def json_getter(path):
+            self.assertEqual(path, '/health')
+            return {'status': 'ok', 'storage': 'postgres', 'matrix': {'ok': True}}
+
+        def png_getter(path):
+            self.assertEqual(path, '/ogp.png')
+            return sample_card(solid=True)
+
+        report = operations_check.build_report(
+            environ={'APP_ENV': 'testing'}, json_getter=json_getter, bytes_getter=png_getter
+        )
+        self.assertIn('OGP image missing, invalid, or blank', report['critical'])
+
+    def test_ogp_validator_requires_decodable_bounded_nonuniform_content(self):
+        from scripts.ogp_validation import MAX_OGP_BYTES, validate_ogp_image
+
+        image = sample_card()
+        self.assertIsNone(validate_ogp_image(image))
+        for bad in (image[:24], b'x' * (MAX_OGP_BYTES + 1), image[:16] + bytes(8) + image[24:]):
+            with self.subTest(size=len(bad)), self.assertRaises((ValueError, OSError, SyntaxError)):
+                validate_ogp_image(bad)
+
     def test_analytics_data_diff_findings_surface_known_data_gaps(self):
         reports = {
             'question_filtered': {'total': 210, 'quality': {'excluded_suspicious_events': 0}},
@@ -258,7 +282,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertEqual(report['severity'], 'WARN')
@@ -354,7 +378,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertEqual(report['severity'], 'WARN')
@@ -443,7 +467,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token', 'NTFY_HEAVY_RESULT_MIN_SAMPLES': '10'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertNotIn('heavy_result_ratio=100.0% TOP:', report['message'])
@@ -476,7 +500,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token', 'NTFY_COMPLETION_WARN_MIN_STARTS': '10'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertIn('completion_rate=50.0% (参考値) (2/4)', report['message'])
@@ -514,7 +538,7 @@ class OperationsMonitoringTests(unittest.TestCase):
             attempts['png'] += 1
             if attempts['png'] <= 2:
                 raise TimeoutError()
-            return operations_check.PNG_SIGNATURE + b'abc'
+            return sample_card()
 
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
@@ -593,7 +617,7 @@ class OperationsMonitoringTests(unittest.TestCase):
             attempts['png'] += 1
             if attempts['png'] == 1:
                 raise TimeoutError()
-            return operations_check.PNG_SIGNATURE + b'abc'
+            return sample_card()
 
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
@@ -636,7 +660,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertEqual(report['severity'], 'WARN')
@@ -671,7 +695,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertIn('share analytics unavailable: HTTP 403', report['message'])
@@ -709,7 +733,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertIn('heavy_result_ratio=unavailable (stats_history_fallback)', report['message'])
@@ -747,7 +771,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertIn('/api/admin/result_exposures?days=7&top_n=20', calls)
@@ -1037,7 +1061,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertIn('question_events suspicious excluded=12', report['message'])
@@ -1072,7 +1096,7 @@ class OperationsMonitoringTests(unittest.TestCase):
         report = operations_check.build_report(
             environ={'ADMIN_READ_TOKEN': 'token'},
             json_getter=fake_json,
-            bytes_getter=lambda path: operations_check.PNG_SIGNATURE + b'abc',
+            bytes_getter=lambda path: sample_card(),
         )
 
         self.assertEqual(report['severity'], 'WARN')

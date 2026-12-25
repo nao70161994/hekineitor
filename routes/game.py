@@ -459,11 +459,14 @@ def continue_game(ctx):
     started_error = _require_started(ctx)
     if started_error:
         return started_error
+    answers = ctx.session.get('answers', {})
+    asked = ctx.session.get('asked', [])
+    next_q = ctx.best_question(ctx.engine, answers, asked, idk_streak=0, exclude_ids=ctx.session.get('exclude_ids', []))
+    if next_q is None:
+        return ctx.jsonify({'status': 'no_question'})
     _clear_active_guess(ctx)
     ctx.session['completed'] = False
     ctx.session.pop('provisional_result', None)
-    answers = ctx.session.get('answers', {})
-    asked = ctx.session.get('asked', [])
     top2 = ctx.top_guess(ctx.engine, answers, n=2)
     top_p = top2[0][1] if top2 else 0.0
     ctx.session['continue_thr'] = min(top_p + 0.20, 0.95)
@@ -471,9 +474,6 @@ def continue_game(ctx):
     ctx.session['confidence_history'] = []
     if not ctx.learning_disabled():
         ctx.record_gameplay_event('continue_started', source='result', outcome='success', answered_count=len(answers))
-    next_q = ctx.best_question(ctx.engine, answers, asked, idk_streak=0, exclude_ids=ctx.session.get('exclude_ids', []))
-    if next_q is None:
-        return ctx.jsonify({'status': 'no_question'})
     asked.append(next_q)
     ctx.session['asked'] = asked
     _, q_text = _question_text(ctx, next_q)
