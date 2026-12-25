@@ -114,6 +114,28 @@ describe('HekiShare', () => {
     expect(text).not.toContain('82%');
   });
 
+  it('keeps provisional history in its own fallback link and does not create a verified live snapshot', () => {
+    window._guessData = {probability: 82, fetish_desc: '説明', provisional: true, _historyReplay: true};
+    const payload = window.HekiShare.sharePayloadImmediate();
+    expect(new URL(payload.url).searchParams.get('provisional')).toBe('1');
+    expect(payload.text).toContain('暫定');
+    expect(fetch.mock.calls.some(([url]) => url === '/api/share_link')).toBe(false);
+    window._guessData = {probability: 82, fetish_desc: '説明'};
+    const live = window.HekiShare.sharePayloadImmediate();
+    expect(new URL(live.url).searchParams.has('provisional')).toBe(false);
+    expect(live.text).not.toContain('暫定');
+  });
+
+  it('preserves a provisional fallback when server snapshot reports a different state', async () => {
+    window._guessData = {probability: 82, fetish_desc: '説明', provisional: true};
+    fetch.mockResolvedValue({ok: true, json: async () => ({share_url: '/r/Ab12Cd34', result: {provisional: false}})});
+    window.HekiShare.prepareSharePayload();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const payload = window.HekiShare.sharePayloadImmediate();
+    expect(new URL(payload.url).searchParams.get('provisional')).toBe('1');
+    expect(payload.text).toContain('暫定');
+  });
+
   it('records a versioned gameplay work click without player identity', () => {
     document.body.innerHTML = '<a href="https://example.com" data-work-title="作品" data-work-id="work_1" data-edition-id="ed_1">作品</a>';
     document.querySelector('a').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));

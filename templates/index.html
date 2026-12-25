@@ -143,9 +143,9 @@
   <section id="start-screen" aria-labelledby="start-title">
     <p class="start-eyebrow">🔮 へきネイターの推理室</p>
     <h2 id="start-title" class="screen-title" tabindex="-1">あなたの「好き」、見抜けるかも</h2>
-    <p class="start-intro">答えるほど、魔人の推理が冴えていく。</p>
+    <p class="start-intro">魔人が、あなたの刺さるキャラクターや関係性・物語の好みを推理するよ。</p>
     <button class="btn btn-start" data-action="start-game">診断をはじめる</button>
-    <p class="start-meta">20〜30問・約3〜5分</p>
+    <p class="start-meta">最初の推理まで最大20問・延長戦は合計30問まで<br>名前・登録不要。結果の共有は任意です。</p>
     <button class="history-btn hidden" id="history-btn" data-action="toggle-history" aria-expanded="false" aria-controls="history-panel">診断履歴<span id="history-badge" class="history-badge hidden"></span></button>
     <div id="history-panel" class="history-panel hidden" aria-live="polite"></div>
     <div id="resume-banner" class="resume-banner hidden">
@@ -205,19 +205,34 @@
       <div class="result-kicker" id="result-kicker"></div>
       <h2 class="result-name" id="result-name" tabindex="-1"></h2>
       <div class="result-badges" id="result-badges"></div>
-      <p class="result-score-note" id="result-score-note">回答傾向から算出した候補スコアです（正解の確率ではありません）。</p>
+      <p class="result-score-note" id="result-score-note">回答傾向と最近の表示回数を反映した候補スコアです（正解の確率ではありません）。</p>
       <div class="result-desc" id="result-desc"></div>
+      <div id="result-first-clue" class="result-first-clue hidden"></div>
     </div>
     <div class="quick-feedback" id="quick-feedback">
-      <div class="quick-feedback-label">この結果、どうでしたか？</div>
+      <div class="quick-feedback-label">魔人の読み、当たった？</div>
       <div class="quick-feedback-actions">
         <button class="quick-feedback-btn quick-feedback-yes" data-action="quick-feedback" data-feedback="yes">当たってる</button>
         <button class="quick-feedback-btn quick-feedback-maybe" data-action="quick-feedback" data-feedback="maybe">惜しい</button>
         <button class="quick-feedback-btn quick-feedback-no" data-action="quick-feedback" data-feedback="no">違う</button>
       </div>
+      <div class="overtime-offer hidden" id="overtime-offer" aria-labelledby="overtime-title">
+        <p id="overtime-title" tabindex="-1">むむ、読み違えたか。もう少し推理させてくれる？</p>
+        <p class="result-score-note">通常プレイでは、ここまでの回答と外れた候補を学習に使い、残りの質問でもう一度推理します。</p>
+        <p id="overtime-compound-note" class="result-score-note hidden">表示した候補がどれも違うときの延長だよ。どれか当たっていたら「惜しい」か、結果の詳細にある各項目の評価を選んでね。</p>
+        <button id="overtime-continue" class="btn btn-continue" data-action="continue-game" data-reject-current="true">延長戦へ（追加質問）</button>
+        <button class="btn btn-idk" data-action="quick-feedback" data-feedback="no-final">延長せず正解を教える</button>
+        <button class="btn btn-quiet" data-action="quick-feedback" data-feedback="cancel-overtime">判定を選び直す</button>
+      </div>
       <div class="quick-feedback-status hidden" id="quick-feedback-status" aria-live="polite"></div>
     </div>
-    <button class="result-details-toggle" data-action="toggle-result-details" aria-expanded="false" aria-controls="result-details">結果を詳しく見る</button>
+    <div class="result-actions-row">
+      <div class="result-share-cta" aria-label="結果を共有">
+        <button class="btn-share btn-share-primary" data-action="share-result" aria-describedby="result-share-disclosure">共有する</button>
+      </div>
+      <button class="result-details-toggle" data-action="toggle-result-details" aria-expanded="false" aria-controls="result-details">結果を詳しく見る</button>
+      <p id="result-share-disclosure" class="result-score-note share-disclosure">リンクを知っている人は結果名・候補スコア・説明を閲覧できます。個別の回答は共有されません。</p>
+    </div>
     <div class="result-details hidden" id="result-details">
       <div class="result-rival hidden" id="result-rival"></div>
       <div class="result-detail-desc" id="result-detail-desc"></div>
@@ -251,9 +266,6 @@
         <div id="confirm-items"></div>
         <button class="btn btn-correct confirm-submit" data-action="submit-confirm">確定して学習</button>
       </div>
-    </div>
-    <div class="result-share-cta" aria-label="結果を共有">
-      <button class="btn-share btn-share-primary" data-action="share-result">共有する</button>
     </div>
     <button class="btn btn-retry-result result-again-toggle" data-action="toggle-result-actions" aria-expanded="false" aria-controls="result-more-actions">もう一度遊ぶ</button>
     <div class="result-more-actions hidden" id="result-more-actions" aria-label="もう一度遊ぶ方法">
@@ -305,6 +317,7 @@
     <h2 class="msg" id="done-msg" tabindex="-1"></h2>
     <br>
     <button class="btn-share" data-action="share-result">結果を共有する</button>
+    <p class="result-score-note share-disclosure">リンクを知っている人は診断結果を見られます。</p>
     <button class="btn btn-retry" data-action="show-start">タイトルに戻る</button>
     <button class="btn btn-idk btn-exclude done-exclude" data-action="start-excluding">別の性癖を探す →</button>
   </section>
@@ -328,7 +341,7 @@
 
 <div class="modal-overlay hidden" id="modal-share-fallback">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="share-fallback-title" aria-describedby="share-fallback-desc" tabindex="-1">
-    <h2 id="share-fallback-title">共有テキスト</h2>
+    <h2 id="share-fallback-title">結果を共有する</h2>
     <p id="share-fallback-desc">Xで共有するか、下のテキストをコピーしてください。リンクを知っている人は診断結果を閲覧できます。</p>
     <textarea id="share-fallback-text" rows="7" readonly></textarea>
     <div class="modal-btns">

@@ -147,6 +147,7 @@ def clean_payload(payload):
         'rank': rank,
         'created_at': created_at,
         'verified': payload.get('verified') is True,
+        'provisional': payload.get('provisional') is True,
     }
 
 

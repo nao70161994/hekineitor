@@ -351,6 +351,19 @@ class TestAdminReporting(APITestCase):
         migration.assert_called_once_with()
         self.assertEqual(res.get_json()['migration'], report)
 
+    def test_retired_question_cannot_be_reenabled_or_rewritten_in_admin(self):
+        headers = self._admin_headers()
+        from app import engine as app_engine
+
+        original = dict(app_engine.questions[74])
+        self.assertTrue(original['retired'])
+        self.assertEqual(self.client.post('/api/admin/toggle_question/74', json={}, headers=headers).status_code, 409)
+        self.assertEqual(
+            self.client.post('/api/admin/edit_question/74', json={'text': '別の質問'}, headers=headers).status_code,
+            409,
+        )
+        self.assertEqual(app_engine.questions[74], original)
+
     def test_edit_question(self):
         headers = self._admin_headers()
         from app import engine as app_engine

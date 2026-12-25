@@ -307,17 +307,27 @@ def make_guess(ctx, answers):
         + [item.get('fetish_desc', '') for item in result.get('compound', [])]
         if value
     )
-    result['share_text'] = result_share_text(share_name, share_probability)
     if ctx.session.get('provisional_result'):
         result.update(
             {
                 'provisional': True,
                 'certainty': 'provisional',
-                'provisional_reason': 'insufficient_information',
-                'provisional_message': 'まだ読み切れません。今の回答から見える暫定結果です。',
-                'can_continue': True,
+                'provisional_reason': ctx.session.get('provisional_reason') or 'insufficient_information',
+                'provisional_message': {
+                    'low_confidence': '最後まで候補が近かったよ。断定はできないけれど、今の答えから見える候補だよ。',
+                    'question_pool_exhausted': '今の答えから見える候補だよ。これ以上は絞り込めなかったよ。',
+                }.get(
+                    ctx.session.get('provisional_reason'),
+                    'まだ手がかりが少ないよ。今の回答から見える暫定候補だよ。',
+                ),
             }
         )
+    result['continued'] = bool(ctx.session.get('continued'))
+    result['answered_count'] = len(answers)
+    result['can_continue'] = bool(ctx.session.get('result_can_continue', True))
+    result['share_text'] = result_share_text(
+        share_name, share_probability, provisional=result.get('provisional') is True
+    )
     analytics_disabled = bool(getattr(ctx, 'learning_disabled', lambda: False)())
     if not analytics_disabled and not ctx.session.get('completion_recorded'):
         ctx.engine.increment_play_count()
@@ -329,6 +339,7 @@ def make_guess(ctx, answers):
         'probability': share_probability,
         'desc': share_description[:120],
         'share_text': result['share_text'],
+        'provisional': result.get('provisional') is True,
     }
     ctx.session.pop('feedback_status', None)
     ctx.session.pop('last_finalize_added', None)

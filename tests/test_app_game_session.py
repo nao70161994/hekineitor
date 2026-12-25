@@ -91,6 +91,32 @@ class TestGameSessionFlow(APITestCase):
         data = res.get_json()
         self.assertIn(data.get('action'), ('question', 'guess'))
 
+    def test_retired_question_can_finish_preexisting_session_and_resume_history(self):
+        from app import engine as app_engine
+
+        retired_id = 74
+        self.assertTrue(app_engine.questions[retired_id]['retired'])
+        # Simulate the state returned by the previous release before retirement.
+        with patch.object(app_engine, 'best_question', return_value=retired_id):
+            start = self._start()
+        self.assertEqual(start['question_id'], retired_id)
+        response = self.client.post('/api/answer', json={'question_id': retired_id, 'answer': 1.0})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()['action'], 'question')
+        self.assertNotEqual(response.get_json()['question_id'], retired_id)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session['answers'][str(retired_id)], 1.0)
+        restored = self.client.post('/api/back')
+        self.assertEqual(restored.status_code, 200)
+        self.assertEqual(restored.get_json()['question_id'], retired_id)
+        self.assertEqual(restored.get_json()['question'], app_engine.questions[retired_id]['text'])
+
+        resumed = self.client.post('/api/resume', json={'pairs': [{'q_id': retired_id, 'answer': 1.0}]})
+        self.assertEqual(resumed.status_code, 200)
+        self.assertNotEqual(resumed.get_json()['question_id'], retired_id)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session['answers'][str(retired_id)], 1.0)
+
     def test_answer_request_id_replays_the_same_question_response_without_advancing_twice(self):
         from app import engine as app_engine
 
@@ -200,6 +226,7 @@ class TestGameSessionFlow(APITestCase):
             sess['asked'] = list(range(20))
             sess['idk_streak'] = 0
             sess['confidence_history'] = [{'top_id': top_id}] * 2
+            sess['continued'] = True  # Twenty-plus questions now require an extension.
         with (
             patch.object(app_engine, 'posteriors', return_value=raw_probabilities),
             patch.object(app_engine, 'best_disambiguating_question', return_value=20),
@@ -533,7 +560,7 @@ class TestGameSessionFlow(APITestCase):
         data = self._force_guess()
         self.assertEqual(data.get('action'), 'guess')
 
-    def test_low_confidence_at_soft_limit_extends_questions(self):
+    def test_low_confidence_at_soft_limit_guesses_before_optional_extension(self):
         import app as app_module
 
         raw_probabilities = [0.001] * len(app_module.engine.fetishes)
@@ -552,11 +579,12 @@ class TestGameSessionFlow(APITestCase):
             res = self.client.post('/api/answer', json={'question_id': 19, 'answer': 1.0})
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
-        self.assertEqual(data['action'], 'question')
-        self.assertEqual(data['count'], 20)
-        self.assertEqual(data['total'], 30)
-        self.assertIn('絞り込み', data.get('hint', ''))
-        disambiguating.assert_called_once()
+        self.assertEqual(data['action'], 'guess')
+        self.assertTrue(data['provisional'])
+        self.assertEqual(data['provisional_reason'], 'low_confidence')
+        self.assertEqual(data['answered_count'], 20)
+        self.assertTrue(data['can_continue'])
+        disambiguating.assert_not_called()
 
     def test_normal_flow_uses_best_question_before_soft_limit(self):
         import app as app_module

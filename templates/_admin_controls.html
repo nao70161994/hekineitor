@@ -77,9 +77,11 @@
     <td class="admin-question-count admin-tone--{% if q.ask_count < 10 %}danger{% elif q.ask_count < 50 %}warning{% else %}muted{% endif %}">{{ q.ask_count | int }}</td>
     <td class="admin-variant-count admin-tone--{% if q.variants_count > 0 %}positive{% else %}muted{% endif %}">{{ q.variants_count }}</td>
     <td class="admin-cell--default-749614f">
+      {% if q.retired %}<span>廃止（過去の記録のみ）</span>{% else %}
       <button class="btn-toggle {% if q.disabled %}disabled{% endif %}" id="qtoggle-{{ q.id }}"
           data-action="toggle-question" data-qid="{{ q.id }}">{% if q.disabled %}無効{% else %}有効{% endif %}</button>
       <button class="btn-toggle" data-action="edit-question" data-qid="{{ q.id }}">編集</button>
+      {% endif %}
     </td>
   </tr>
   {% endfor %}

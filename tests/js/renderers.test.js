@@ -54,6 +54,49 @@ describe('HekiRenderers screen transitions', () => {
     expect(document.getElementById('result-rival').classList.contains('hidden')).toBe(false);
   });
 
+  it('renders both component descriptions and prevents continuing beyond the limit', () => {
+    document.getElementById('result-screen').innerHTML += `
+      <div id="result-desc"></div><div id="result-first-clue"></div>
+      <div id="result-kicker"></div><div id="result-rival"></div>
+      <button data-action="continue-game">続行</button>`;
+    const data = {fetish_id: 1, fetish_name: '眼鏡', fetish_desc: '眼鏡の説明', probability: 70,
+      compound: [{fetish_id: 2, fetish_name: '白衣', fetish_desc: '白衣の説明'}],
+      reasons: [{text: '質問の根拠', ans: 1}], provisional: true, provisional_reason: 'low_confidence', can_continue: false};
+    window.HekiRenderers.renderGuess(data);
+    expect(document.getElementById('result-desc').textContent).toContain('眼鏡の説明');
+    expect(document.getElementById('result-desc').textContent).toContain('白衣の説明');
+    expect(document.getElementById('result-kicker').textContent).toContain('暫定');
+    expect(document.getElementById('result-first-clue').classList.contains('hidden')).toBe(true);
+    expect(document.querySelector('[data-action="continue-game"]').disabled).toBe(true);
+    window.HekiRenderers.renderGuess({...data, provisional: false, can_continue: true});
+    expect(document.getElementById('result-first-clue').textContent).toContain('質問の根拠');
+    expect(document.querySelector('[data-action="continue-game"]').disabled).toBe(false);
+  });
+
+  it('shows the first formal guess and the overtime guess while preserving uncertainty', () => {
+    document.body.innerHTML += '<div id="result-kicker"></div>';
+    const result = {provisional: true, provisional_reason: 'low_confidence', probability: 30};
+    window.HekiRenderers.renderResultDrama(result, '結果', String);
+    expect(document.getElementById('result-kicker').textContent).toContain('最初の推理');
+    expect(document.getElementById('result-kicker').textContent).toContain('暫定');
+    window.HekiRenderers.renderResultDrama({...result, continued: true}, '結果', String);
+    expect(document.getElementById('result-kicker').textContent).toContain('延長戦の推理');
+    expect(document.getElementById('result-kicker').textContent).toContain('暫定');
+    window.HekiRenderers.renderResultDrama({...result, continued: true, provisional: false}, '結果', String);
+    expect(document.getElementById('result-kicker').textContent).toContain('延長戦の推理');
+    expect(document.getElementById('result-kicker').textContent).not.toContain('暫定');
+  });
+
+  it('does not duplicate name-only compound components in the description', () => {
+    document.getElementById('result-screen').innerHTML += '<div id="result-desc"></div>';
+    window.HekiRenderers.renderGuess({fetish_id: 1, fetish_name: '本命', fetish_desc: '説明', probability: 70,
+      compound: [{fetish_id: 2, fetish_name: '要素A'}, {fetish_id: 3, fetish_name: '要素B'}]});
+    expect(document.getElementById('result-name').textContent).toBe('本命 × 要素A × 要素B');
+    const rows = document.querySelectorAll('#result-desc .result-component');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('説明');
+  });
+
   it('labels the adjusted result value as a candidate score, not a probability', () => {
     document.body.innerHTML += '<div id="result-kicker"></div><div id="result-badges"></div><div id="result-score-note">確率ではありません</div>';
     window.HekiRenderers.renderResultDrama({probability: 3.9}, '結果', String);

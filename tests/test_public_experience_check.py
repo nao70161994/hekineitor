@@ -18,7 +18,7 @@ def _fake_fetcher(url, _headers):
         return _response(
             'text/html',
             (
-                '<h1>あなたの「好き」、見抜けるかも</h1>20〜30問・約3〜5分'
+                '<h1>あなたの「好き」、見抜けるかも</h1>最初の推理まで最大20問・延長戦は合計30問まで'
                 '<a href="/privacy">data</a><script src="/static/performance.js"></script>'
             ).encode(),
         )

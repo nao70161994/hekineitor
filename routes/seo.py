@@ -44,8 +44,9 @@ def index(ctx):
     )
 
 
-def result_og_image_url(base_url, name, probability):
-    return f'{base_url}/ogp.png?f={urllib.parse.quote(name or "")}&p={probability or ""}'
+def result_og_image_url(base_url, name, probability, provisional=False):
+    url = f'{base_url}/ogp.png?f={urllib.parse.quote(name or "")}&p={probability or ""}'
+    return url + ('&provisional=1' if provisional else '')
 
 
 def fetish_og_image_url(base_url, fetish_name, probability=90):
@@ -228,7 +229,7 @@ def fetish_detail(ctx, fetish_id):
     )
 
 
-def _render_result_share(ctx, *, name, probability, desc, share_url, image_url=None):
+def _render_result_share(ctx, *, name, probability, desc, share_url, image_url=None, provisional=False):
     base_url = ctx.public_base_url()
     body = ctx.render_template(
         'result_share.html',
@@ -236,9 +237,10 @@ def _render_result_share(ctx, *, name, probability, desc, share_url, image_url=N
         probability=probability,
         desc=desc,
         display_version=ctx.display_version,
-        og_image=image_url or result_og_image_url(base_url, name, probability),
+        og_image=image_url or result_og_image_url(base_url, name, probability, provisional),
         share_url=share_url,
-        share_text=ctx.result_share_text(name, probability),
+        share_text=ctx.result_share_text(name, probability, provisional=provisional, visitor=True),
+        provisional=provisional,
         result_tagline=ctx.result_tagline(name, probability),
         result_title=ctx.result_title(probability),
         result_rarity=ctx.result_rarity(probability),
@@ -248,7 +250,7 @@ def _render_result_share(ctx, *, name, probability, desc, share_url, image_url=N
     return ctx.Response(body, headers={'X-Robots-Tag': 'noindex, follow'})
 
 
-def _legacy_result_share_url(ctx, *, name, probability, desc):
+def _legacy_result_share_url(ctx, *, name, probability, desc, provisional=False):
     base_url = ctx.public_base_url()
     query = urllib.parse.urlencode(
         {
@@ -257,7 +259,7 @@ def _legacy_result_share_url(ctx, *, name, probability, desc):
             'd': desc,
         }
     )
-    return f'{base_url}/r?{query}'
+    return f'{base_url}/r?{query}' + ('&provisional=1' if provisional else '')
 
 
 def result_share(ctx):
@@ -270,8 +272,11 @@ def result_share(ctx):
     probability = ctx.clean_probability(ctx.request.args.get('p', ''))
     desc = share.canonical_result_description(ctx.engine, name)[:120]
     ctx.record_share_event('result_page_view', result_name=name, channel='result_page', success=True)
-    share_url = _legacy_result_share_url(ctx, name=name, probability=probability, desc=desc)
-    return _render_result_share(ctx, name=name, probability=probability, desc=desc, share_url=share_url)
+    provisional = ctx.request.args.get('provisional') == '1'
+    share_url = _legacy_result_share_url(ctx, name=name, probability=probability, desc=desc, provisional=provisional)
+    return _render_result_share(
+        ctx, name=name, probability=probability, desc=desc, share_url=share_url, provisional=provisional
+    )
 
 
 def result_share_by_id(ctx, share_id):
@@ -309,6 +314,7 @@ def result_share_by_id(ctx, share_id):
         desc=desc,
         share_url=f'{ctx.public_base_url()}/r/{share_id}',
         image_url=f'{ctx.public_base_url()}/r/{share_id}/ogp.png' if payload.get('verified') is True else None,
+        provisional=payload.get('provisional') is True,
     )
 
 
@@ -324,7 +330,12 @@ def ogp_png_image(ctx):
     )
     if not name:
         return {'status': 'error', 'message': '診断結果が見つかりません'}, 404
-    return _render_png(ctx, name, ctx.clean_probability(ctx.request.args.get('p', '')))
+    return _render_png(
+        ctx,
+        name,
+        ctx.clean_probability(ctx.request.args.get('p', '')),
+        provisional=ctx.request.args.get('provisional') == '1',
+    )
 
 
 def snapshot_ogp_png(ctx, share_id):
@@ -334,11 +345,20 @@ def snapshot_ogp_png(ctx, share_id):
     payload = share_links.resolve_link(share_id, environ=ctx.environ)
     if not payload or payload.get('verified') is not True or not payload.get('name'):
         return {'status': 'error', 'message': '診断結果が見つかりません'}, 404
-    return _render_png(ctx, payload['name'], ctx.clean_probability(payload.get('probability', '')))
+    return _render_png(
+        ctx,
+        payload['name'],
+        ctx.clean_probability(payload.get('probability', '')),
+        provisional=payload.get('provisional') is True,
+    )
 
 
-def _render_png(ctx, name, probability):
-    body = ctx.generate_ogp_png(name[:30], probability)
+def _render_png(ctx, name, probability, provisional=False):
+    body = (
+        ctx.generate_ogp_png(name[:30], probability, provisional=True)
+        if provisional
+        else ctx.generate_ogp_png(name[:30], probability)
+    )
     ctx.record_share_event('ogp_png_view', result_name=name[:30], channel='ogp', success=body is not None)
     if body is None:
         # Do not let crawlers cache a blank image for an hour after a transient render failure.

@@ -216,6 +216,29 @@ describe('HekiGameFlow', () => {
     expect(progress.getAttribute('aria-valuetext')).toContain('0問回答済み');
   });
 
+  it('locks the other feedback choices after an ambiguous overtime response and releases them after retry', async () => {
+    document.getElementById('result-screen').innerHTML = `
+      <p id="overtime-title">延長戦？</p><button id="overtime-continue">延長戦へ</button>
+      <button id="teach">正解を教える</button><button id="cancel">選び直す</button>`;
+    window._guessData = {can_continue: true, answered_count: 20};
+    window._guessedId = 3;
+    window._compoundIds = [];
+    window.apiFetch.mockRejectedValueOnce(new Error('network'));
+    await window.HekiGameFlow.continueGame(true);
+    expect(document.getElementById('overtime-continue').disabled).toBe(false);
+    expect(document.getElementById('overtime-continue').textContent).toContain('再確認');
+    expect(document.getElementById('teach').disabled).toBe(true);
+    expect(document.getElementById('cancel').disabled).toBe(true);
+    await window.HekiGameFlow.continueGame();
+    expect(window.apiFetch).toHaveBeenCalledTimes(1);
+    const first = window.apiFetch.mock.calls[0][1];
+    window.apiFetch.mockResolvedValueOnce({action: 'question', question_id: 20, question: 'Q21', count: 20, overtime_floor: 20, back_allowed: false, exclude_ids: [3]});
+    await window.HekiGameFlow.continueGame(true);
+    expect(window.apiFetch.mock.calls[1][1]).toEqual(first);
+    expect(document.getElementById('teach').disabled).toBe(false);
+    expect(window.show).toHaveBeenLastCalledWith('question-screen');
+  });
+
   it('finalizes the anonymous summary on page exit after a result is shown', () => {
     const sendBeacon = vi.fn(() => true);
     Object.defineProperty(navigator, 'sendBeacon', {value: sendBeacon, configurable: true});

@@ -28,7 +28,7 @@ test('start experience is understandable, keyboard reachable, and accessible', a
   const introBox = await startIntro.boundingBox();
   expect(introBox.y).toBeGreaterThan(headingBox.y + headingBox.height);
   await expect(page.getByRole('button', {name: '診断をはじめる'})).toBeVisible();
-  await expect(page.getByText('20〜30問・約3〜5分')).toBeVisible();
+  await expect(page.getByText('最初の推理まで最大20問・延長戦は合計30問まで')).toBeVisible();
   await expect(page.getByRole('link', {name: 'データの扱い', exact: true})).toHaveAttribute('href', '/privacy');
   await expectNoSeriousAccessibilityViolations(page);
 
@@ -263,7 +263,7 @@ test('result hierarchy explains the candidate score before offering share action
   await expect(page.locator("#result-details")).toBeHidden();
   await expect(page.locator('#result-score-note')).toBeVisible();
   await expect(page.locator('#result-prob')).toHaveAttribute('aria-describedby', 'result-score-note');
-  await expect(page.getByText('回答傾向から算出した候補スコアです（正解の確率ではありません）。')).toBeVisible();
+  await expect(page.getByText('回答傾向と最近の表示回数を反映した候補スコアです（正解の確率ではありません）。')).toBeVisible();
   const descriptionBox = await page.locator('#result-desc').boundingBox();
   const shareBox = await page.getByRole('button', {name: '共有する', exact: true}).boundingBox();
   const shareStyle = await page.getByRole('button', {name: '共有する', exact: true}).evaluate(button => ({
@@ -273,6 +273,22 @@ test('result hierarchy explains the candidate score before offering share action
   expect(descriptionBox.y).toBeLessThan(shareBox.y);
   expect(shareStyle.backgroundImage).toBe('none');
   expect(shareStyle.boxShadow).toBe('none');
+  const shareButton = page.getByRole('button', {name: '共有する', exact: true});
+  const detailButton = page.getByRole('button', {name: '結果を詳しく見る'});
+  const disclosure = page.locator('#result-share-disclosure');
+  await expect(shareButton).toHaveAttribute('aria-describedby', 'result-share-disclosure');
+  const originalViewport = page.viewportSize();
+  for (const viewport of [originalViewport, {width: 320, height: 700}]) {
+    await page.setViewportSize(viewport);
+    const [share, detail, note] = await Promise.all([shareButton.boundingBox(), detailButton.boundingBox(), disclosure.boundingBox()]);
+    expect(Math.abs(share.y - detail.y)).toBeLessThanOrEqual(1);
+    expect(share.x + share.width).toBeLessThanOrEqual(detail.x);
+    expect(note.y).toBeGreaterThanOrEqual(Math.max(share.y + share.height, detail.y + detail.height) - 1);
+    expect(note.x).toBeLessThanOrEqual(share.x + 1);
+    expect(note.x + note.width).toBeGreaterThanOrEqual(detail.x + detail.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await page.setViewportSize(originalViewport);
   await page.getByRole("button", {name: "結果を詳しく見る"}).click();
   await expect(page.getByText('候補スコアは回答傾向と最近の表示回数を順位づけに反映した値（100点満点）です。正解率や正解の確率ではありません。棒グラフは本命を100とした相対比較です。')).toBeVisible();
   await expect(page.locator('#top-chart .chart-value')).toHaveText(['72 / 100', '63 / 100']);

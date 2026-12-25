@@ -1,6 +1,9 @@
 window.HekiDraft = (() => {
   const DRAFT_KEY = 'heki_draft';
   let draftPairs = [];
+  let continued = false;
+  let continuationPending = false;
+  let overtimeFloor = 0;
 
   const VALID_ANSWERS = new Set([1, 0.5, 0, -0.5, -1]);
   const MAX_DRAFT_PAIRS = 30;
@@ -90,6 +93,9 @@ window.HekiDraft = (() => {
         JSON.stringify({
           pairs: draftPairs,
           exclude_ids: currentExcludeIds(),
+          ...(continued ? {continued: true} : {}),
+          ...(continuationPending ? {continuation_pending: true} : {}),
+          ...(overtimeFloor ? {overtime_floor: overtimeFloor} : {}),
           ts: updatedAt,
           expires_at: updatedAt + DRAFT_TTL_MS,
         }),
@@ -102,6 +108,9 @@ window.HekiDraft = (() => {
   function clearDraft() {
     setResumeVisible(false);
     draftPairs = [];
+    continued = false;
+    continuationPending = false;
+    overtimeFloor = 0;
     try {
       localStorage.removeItem(DRAFT_KEY);
     } catch {
@@ -121,6 +130,9 @@ window.HekiDraft = (() => {
 
   function checkDraft() {
     setResumeVisible(false);
+    continued = false;
+    continuationPending = false;
+    overtimeFloor = 0;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -145,6 +157,9 @@ window.HekiDraft = (() => {
         return;
       }
       draftPairs = pairs;
+      continued = draft.continued === true;
+      continuationPending = draft.continuation_pending === true;
+      overtimeFloor = Number.isInteger(draft.overtime_floor) && draft.overtime_floor <= pairs.length && draft.overtime_floor > 0 ? draft.overtime_floor : 0;
       restoreExcludeIds(draft.exclude_ids || []);
       document.getElementById('resume-count').textContent = pairs.length;
       const updatedEl = document.getElementById('resume-updated-at');
@@ -168,9 +183,16 @@ window.HekiDraft = (() => {
     setFetching(true);
     try {
       const excludeIds = currentExcludeIds();
-      const data = await apiFetch('/api/resume', {pairs, exclude_ids: excludeIds});
+      const data = await apiFetch('/api/resume', {
+        pairs, exclude_ids: excludeIds, ...(continued ? {continued: true} : {}),
+        ...(continuationPending ? {continuation_pending: true} : {}),
+        ...(overtimeFloor ? {overtime_floor: overtimeFloor} : {}),
+      });
       window.HekiGameFlow?.beginAnswerSession?.();
-      restoreExcludeIds(excludeIds);
+      restoreExcludeIds(Array.isArray(data.exclude_ids) ? data.exclude_ids : excludeIds);
+      if (data.continued === true) continued = true;
+      if (Number.isInteger(data.overtime_floor)) overtimeFloor = data.overtime_floor;
+      continuationPending = false;
       setResumeVisible(false);
       document.getElementById('resume-banner').classList.add('hidden');
       if (data.action === 'question') {
@@ -191,7 +213,12 @@ window.HekiDraft = (() => {
     }
   }
 
-  return {push, popLast, saveDraft, pauseDraft, getPairs, clearDraft, discardDraft, checkDraft, resumeGame};
+  return {push, popLast, saveDraft, pauseDraft, getPairs, clearDraft, discardDraft, checkDraft, resumeGame, markContinued: floor => {
+    continued = true; continuationPending = false;
+    if (Number.isInteger(floor)) overtimeFloor = floor;
+  },
+    markContinuationPending: () => { continuationPending = true; },
+    clearContinuationPending: () => { continuationPending = false; }};
 })();
 
 window._pushDraft = (questionId, answer) => window.HekiDraft.push(questionId, answer);
