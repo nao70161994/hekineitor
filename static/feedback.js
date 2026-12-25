@@ -42,7 +42,7 @@ window.HekiFeedback = (() => {
   }
 
   async function quickFeedback(kind) {
-    if (window.gameState?.fetching) return;
+    if (window.gameState?.fetching || window._guessData?._historyReplay) return;
     const ids = resultFeedbackIds();
     if (!ids.length) return;
     setFetching(true);
@@ -122,7 +122,7 @@ window.HekiFeedback = (() => {
   }
 
   async function submitConfirm() {
-    if (window.gameState?.fetching) return;
+    if (window.gameState?.fetching || window._guessData?._historyReplay) return;
     const items = document.querySelectorAll('#confirm-items .confirm-item');
     if (Array.from(items).some(item => !item.dataset.state)) {
       showToast('すべての項目に○△×を選んでください', '#c0392b');

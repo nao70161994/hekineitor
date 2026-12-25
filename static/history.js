@@ -1,5 +1,6 @@
 window.HekiHistory = (() => {
   const HISTORY_KEY = 'heki_history';
+  let displayedHistory = null;
 
   function load() {
     try {
@@ -53,21 +54,35 @@ window.HekiHistory = (() => {
     badge.classList.toggle("hidden", !hasHistory);
     badge.textContent = hasHistory ? history.length : "";
     if (hasHistory) window.HekiPwa?.markGameCompleted?.();
+    const panel = document.getElementById('history-panel');
     if (!hasHistory) {
-      document.getElementById("history-panel")?.classList.add("hidden");
-      button.setAttribute("aria-expanded", "false");
-    }
+      closeHistory();
+      panel?.replaceChildren();
+    } else if (panel && !panel.classList.contains('hidden')) renderHistory(history);
+  }
+
+  function closeHistory() {
+    displayedHistory = null;
+    document.getElementById('history-panel')?.classList.add('hidden');
+    document.getElementById('history-btn')?.setAttribute('aria-expanded', 'false');
   }
 
   function toggleHistory() {
     const panel = document.getElementById('history-panel');
     if (!panel) return;
     if (!panel.classList.contains('hidden')) {
-      panel.classList.add('hidden');
-      document.getElementById('history-btn')?.setAttribute('aria-expanded', 'false');
+      closeHistory();
       return;
     }
-    const history = load();
+    renderHistory(load());
+  }
+
+  function renderHistory(history) {
+    const panel = document.getElementById('history-panel');
+    if (!panel) return;
+    // Row actions refer to the rendered snapshot, not indices in storage that may
+    // have shifted if another tab has saved a result.
+    displayedHistory = history;
     if (!history.length) {
       panel.innerHTML = '<p style="color:#666;font-size:0.8rem;text-align:center;">まだ診断履歴がありません</p>';
     } else {
@@ -77,15 +92,34 @@ window.HekiHistory = (() => {
           <span class="h-meta">スコア ${escapeHtml(entry.prob)} / 100 · ${escapeHtml(entry.date)}</span>
           <button class="h-view" data-action="view-history" data-index="${index}">結果を見る</button>
           <button class="h-retry" data-action="retry-excluding" data-index="${index}" title="この診断を除外して再診断">当て直す</button>
-        </div>`).join('');
+        </div>`).join('') + '<button type="button" class="btn btn-quiet history-delete" data-action="clear-history">診断履歴を削除</button>';
     }
     panel.classList.remove('hidden');
     document.getElementById('history-btn')?.setAttribute('aria-expanded', 'true');
   }
 
+  function onStorage(event) {
+    if (event.key === HISTORY_KEY || event.key === null) updateHistoryBadge();
+  }
+
+  function clearHistory() {
+    if (window.gameState?.fetching) return;
+    if (!window.confirm('このブラウザの診断履歴をすべて削除します。途中の回答や送信済みのサーバーデータは削除されません。よろしいですか？')) return;
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+      if (localStorage.getItem(HISTORY_KEY) !== null) throw new Error('history not removed');
+    } catch {
+      window.showToast?.('診断履歴を削除できませんでした。ブラウザの設定から削除してください。', '#c0392b');
+      return;
+    }
+    updateHistoryBadge();
+    document.querySelector('#start-screen [data-action="start-game"]')?.focus({preventScroll: true});
+    window.showToast?.('診断履歴を削除しました。', '#555');
+  }
+
   function retryExcluding(historyIndex) {
-    const history = load();
-    const entry = history[historyIndex];
+    if (window.gameState?.fetching) return;
+    const entry = (displayedHistory || load())[historyIndex];
     if (!entry || entry.fetish_id == null) {
       startGame();
       return;
@@ -98,12 +132,13 @@ window.HekiHistory = (() => {
       if (window.gameState) window.gameState.excludedIds = window._excludedIds;
     }
     startGame(window._excludedIds);
-    document.getElementById('history-panel')?.classList.add('hidden');
+    closeHistory();
   }
 
 
   function viewHistory(historyIndex) {
-    const entry = load()[historyIndex];
+    if (window.gameState?.fetching) return;
+    const entry = (displayedHistory || load())[historyIndex];
     if (!entry) return;
     const result = entry.result || {
       fetish_id: entry.fetish_id,
@@ -119,9 +154,8 @@ window.HekiHistory = (() => {
       cross_works: [],
     };
     result._historyReplay = true;
+    closeHistory();
     showGuess(result);
-    document.getElementById('history-panel')?.classList.add('hidden');
-    document.getElementById('history-btn')?.setAttribute('aria-expanded', 'false');
     if (window.trackGameplayEvent) {
       window.trackGameplayEvent('history_reopened', {source: 'history', outcome: 'success', result_id: entry.fetish_id});
     }
@@ -130,7 +164,7 @@ window.HekiHistory = (() => {
     }
   }
 
-  return {saveHistory, updateHistoryBadge, toggleHistory, retryExcluding, viewHistory};
+  return {saveHistory, updateHistoryBadge, toggleHistory, retryExcluding, viewHistory, clearHistory, onStorage};
 })();
 
 window.saveHistory = (name, prob, fetishId, compoundIds, resultData) => window.HekiHistory.saveHistory(name, prob, fetishId, compoundIds, resultData);

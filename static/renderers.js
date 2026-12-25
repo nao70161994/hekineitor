@@ -119,7 +119,7 @@ window.HekiRenderers = (() => {
 
     animateCandidateScore(data.probability);
     renderTopChart(data.top_chart, escapeHtml);
-    resetFeedbackControls();
+    resetFeedbackControls(Boolean(data._historyReplay));
     renderConfirmItems(data, escapeHtml);
     renderProfile(data.profile, escapeHtml);
     renderRelated(data.related, escapeHtml);
@@ -139,15 +139,19 @@ window.HekiRenderers = (() => {
     const kicker = document.getElementById('result-kicker');
     const badges = document.getElementById('result-badges');
     const rival = document.getElementById('result-rival');
-    if (kicker) kicker.textContent = data.provisional
-      ? (data.provisional_message || 'まだ読み切れません。今の回答から見える暫定結果です。')
-      : 'あなたの『癖』は……';
+    if (kicker) kicker.textContent = data._historyReplay
+      ? (data.provisional ? '過去の診断結果（暫定）です。' : '過去の診断結果です。')
+      : data.provisional
+        ? (data.provisional_message || 'まだ読み切れません。今の回答から見える暫定結果です。')
+        : 'あなたの『癖』は……';
     if (badges) {
       badges.innerHTML = `<span id="result-prob" aria-describedby="result-score-note">候補スコア ${escapeHtml(data.probability)} / 100</span>`;
     }
     if (rival) {
       if (data.provisional) {
-        rival.textContent = '追加質問に答えると、結果をさらに絞り込めます。';
+        rival.textContent = data._historyReplay
+          ? '保存時点の候補スコアです。'
+          : '追加質問に答えると、結果をさらに絞り込めます。';
       } else if (data.runner_up && data.runner_up.gap_points > 0) {
         rival.textContent = `対抗候補「${data.runner_up.fetish_name}」との差は${data.runner_up.gap_points}ポイントでした。`;
       } else if (data.runner_up) {
@@ -195,10 +199,19 @@ window.HekiRenderers = (() => {
     }
   }
 
-  function resetFeedbackControls() {
+  function resetFeedbackControls(historyReplay = false) {
     const quickFeedback = document.getElementById("quick-feedback");
     const quickFeedbackStatus = document.getElementById("quick-feedback-status");
-    if (quickFeedback) quickFeedback.querySelectorAll("button").forEach(btn => { btn.disabled = false; });
+    if (quickFeedback) {
+      quickFeedback.classList.toggle('hidden', historyReplay);
+      quickFeedback.querySelectorAll("button").forEach(btn => { btn.disabled = historyReplay; });
+    }
+    // Replaying a local result does not restore the server-side diagnosis session.
+    const continueButton = document.querySelector('[data-action="continue-game"]');
+    if (continueButton) {
+      continueButton.classList.toggle('hidden', historyReplay);
+      continueButton.disabled = historyReplay;
+    }
     if (quickFeedbackStatus) {
       quickFeedbackStatus.textContent = "";
       quickFeedbackStatus.classList.add("hidden");
@@ -214,7 +227,9 @@ window.HekiRenderers = (() => {
       if (!toggle) return;
       toggle.setAttribute("aria-expanded", "false");
       toggle.textContent = label;
-      toggle.disabled = false;
+      const unavailable = panelId === 'detail-feedback-panel' && historyReplay;
+      toggle.classList.toggle('hidden', unavailable);
+      toggle.disabled = unavailable;
     });
   }
 

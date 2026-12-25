@@ -339,7 +339,7 @@ async function quickRetry() {
 
 
 async function continueGame() {
-  if (_fetching) return;
+  if (_fetching || window._guessData?._historyReplay) return;
   setFetching(true);
   try {
     const data = await apiFetch('/api/continue');

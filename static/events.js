@@ -31,6 +31,7 @@ window.HekiEvents = (() => {
     const action = el.dataset.action;
     if (action === 'start-game') startGame(window._excludedIds || []);
     else if (action === 'toggle-history') toggleHistory();
+    else if (action === 'clear-history') window.HekiHistory.clearHistory();
     else if (action === 'resume-game') resumeGame();
     else if (action === 'discard-draft') discardDraft();
     else if (action === 'go-back') goBack();
@@ -77,6 +78,7 @@ window.HekiEvents = (() => {
     document.addEventListener('keydown', event => window.HekiUi?.handleModalKeydown(event));
     _checkDraft();
     _updateHistoryBadge();
+    window.addEventListener('storage', event => window.HekiHistory?.onStorage(event));
   }
 
   return {bind, handleAction, handleKeydown};

@@ -25,6 +25,7 @@ describe('HekiGameFlow', () => {
   beforeEach(() => {
     questionDom();
     window.__fetching = false;
+    window._guessData = null;
     window.setFetching = vi.fn(value => { window.__fetching = value; });
     window.setAnswerButtons = vi.fn(disabled => {
       document.querySelectorAll('#question-screen [data-action="send-answer"]').forEach(button => {
@@ -45,6 +46,12 @@ describe('HekiGameFlow', () => {
     };
     window.eval(source);
   });
+  it('does not continue the active session from an old result', async () => {
+    window._guessData = {_historyReplay: true};
+    await window.HekiGameFlow.continueGame();
+    expect(window.apiFetch).not.toHaveBeenCalled();
+  });
+
   it('shows answer waiting state and restores controls after request failure', async () => {
     window.HekiGameFlow.showQuestion({question_id: 1, question: 'Q', count: 0, total: 20});
     window.apiFetch.mockRejectedValue(new Error('network'));
