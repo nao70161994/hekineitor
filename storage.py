@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import threading
 
 try:
     import psycopg2
@@ -15,6 +16,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), 'data')
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
 
 _conn_pool = None
+_conn_pool_lock = threading.Lock()
 
 
 def use_db():
@@ -23,11 +25,15 @@ def use_db():
 
 def get_pool():
     global _conn_pool
+    # Gunicorn serves requests on multiple threads. Publish a single fully
+    # initialized pool per worker, including when first callers arrive together.
     if _conn_pool is None:
-        url = DATABASE_URL
-        if url.startswith('postgres://'):
-            url = url.replace('postgres://', 'postgresql://', 1)
-        _conn_pool = psycopg2_pool.SimpleConnectionPool(2, 20, url, sslmode='require')
+        with _conn_pool_lock:
+            if _conn_pool is None:
+                url = DATABASE_URL
+                if url.startswith('postgres://'):
+                    url = url.replace('postgres://', 'postgresql://', 1)
+                _conn_pool = psycopg2_pool.ThreadedConnectionPool(2, 20, url, sslmode='require')
     return _conn_pool
 
 
