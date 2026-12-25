@@ -67,7 +67,23 @@ jobs:
         run: npm run test:e2e
 
       - name: Run visual regression
+        id: visual
         run: npm run test:visual
+
+      # Temporary review-branch evidence collection. Original pass/fail is retained;
+      # only synthetic screenshot fixtures are uploaded, not traces or DB content.
+      - name: Generate screenshot candidates for manual review
+        if: ${{ failure() && steps.visual.outcome == 'failure' }}
+        run: npm run test:visual -- --update-snapshots
+
+      - name: Upload screenshot candidates for manual review
+        if: ${{ always() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: heki59-synthetic-visual-candidates
+          path: tests/visual/visual.spec.js-snapshots/*.png
+          if-no-files-found: error
+          retention-days: 1
 
   postgres-integration:
     runs-on: ubuntu-latest
