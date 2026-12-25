@@ -595,6 +595,7 @@
   .history-item .h-meta { font-size:0.75rem; white-space:nowrap; }
   .history-item .h-retry { font-size:0.7rem; background:none; border:1px solid #333; color:#666; border-radius:6px; padding:2px 7px; cursor:pointer; white-space:nowrap; }
   .history-item .h-retry:hover { border-color:#e94560; color:#e94560; }
+  .btn.history-delete { margin-top:12px; min-height:44px; }
 
   /* 機能7: 作品レコメンド */
   .works-section {

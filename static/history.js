@@ -55,8 +55,10 @@ window.HekiHistory = (() => {
     badge.textContent = hasHistory ? history.length : "";
     if (hasHistory) window.HekiPwa?.markGameCompleted?.();
     const panel = document.getElementById('history-panel');
-    if (!hasHistory) closeHistory();
-    else if (panel && !panel.classList.contains('hidden')) renderHistory(history);
+    if (!hasHistory) {
+      closeHistory();
+      panel?.replaceChildren();
+    } else if (panel && !panel.classList.contains('hidden')) renderHistory(history);
   }
 
   function closeHistory() {
@@ -90,10 +92,29 @@ window.HekiHistory = (() => {
           <span class="h-meta">スコア ${escapeHtml(entry.prob)} / 100 · ${escapeHtml(entry.date)}</span>
           <button class="h-view" data-action="view-history" data-index="${index}">結果を見る</button>
           <button class="h-retry" data-action="retry-excluding" data-index="${index}" title="この診断を除外して再診断">当て直す</button>
-        </div>`).join('');
+        </div>`).join('') + '<button type="button" class="btn btn-quiet history-delete" data-action="clear-history">診断履歴を削除</button>';
     }
     panel.classList.remove('hidden');
     document.getElementById('history-btn')?.setAttribute('aria-expanded', 'true');
+  }
+
+  function onStorage(event) {
+    if (event.key === HISTORY_KEY || event.key === null) updateHistoryBadge();
+  }
+
+  function clearHistory() {
+    if (window.gameState?.fetching) return;
+    if (!window.confirm('このブラウザの診断履歴をすべて削除します。途中の回答や送信済みのサーバーデータは削除されません。よろしいですか？')) return;
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+      if (localStorage.getItem(HISTORY_KEY) !== null) throw new Error('history not removed');
+    } catch {
+      window.showToast?.('診断履歴を削除できませんでした。ブラウザの設定から削除してください。', '#c0392b');
+      return;
+    }
+    updateHistoryBadge();
+    document.querySelector('#start-screen [data-action="start-game"]')?.focus({preventScroll: true});
+    window.showToast?.('診断履歴を削除しました。', '#555');
   }
 
   function retryExcluding(historyIndex) {
@@ -143,7 +164,7 @@ window.HekiHistory = (() => {
     }
   }
 
-  return {saveHistory, updateHistoryBadge, toggleHistory, retryExcluding, viewHistory};
+  return {saveHistory, updateHistoryBadge, toggleHistory, retryExcluding, viewHistory, clearHistory, onStorage};
 })();
 
 window.saveHistory = (name, prob, fetishId, compoundIds, resultData) => window.HekiHistory.saveHistory(name, prob, fetishId, compoundIds, resultData);
