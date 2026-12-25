@@ -95,6 +95,8 @@ window.HekiRenderers = (() => {
       resultDesc.textContent = '';
       if ((data.compound || []).length) {
         for (const item of [data, ...data.compound]) {
+          // Name-only results are already displayed by the heading.
+          if (!item.fetish_desc) continue;
           const row = document.createElement('div');
           row.className = 'result-component';
           const name = document.createElement('strong');

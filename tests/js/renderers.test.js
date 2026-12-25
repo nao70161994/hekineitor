@@ -87,6 +87,16 @@ describe('HekiRenderers screen transitions', () => {
     expect(document.getElementById('result-kicker').textContent).not.toContain('暫定');
   });
 
+  it('does not duplicate name-only compound components in the description', () => {
+    document.getElementById('result-screen').innerHTML += '<div id="result-desc"></div>';
+    window.HekiRenderers.renderGuess({fetish_id: 1, fetish_name: '本命', fetish_desc: '説明', probability: 70,
+      compound: [{fetish_id: 2, fetish_name: '要素A'}, {fetish_id: 3, fetish_name: '要素B'}]});
+    expect(document.getElementById('result-name').textContent).toBe('本命 × 要素A × 要素B');
+    const rows = document.querySelectorAll('#result-desc .result-component');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('説明');
+  });
+
   it('labels the adjusted result value as a candidate score, not a probability', () => {
     document.body.innerHTML += '<div id="result-kicker"></div><div id="result-badges"></div><div id="result-score-note">確率ではありません</div>';
     window.HekiRenderers.renderResultDrama({probability: 3.9}, '結果', String);

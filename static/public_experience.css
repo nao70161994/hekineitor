@@ -980,3 +980,12 @@ body[data-screen="result-screen"] #install-banner:not(.hidden) {
 .overtime-offer.hidden { display: none; }
 .overtime-offer p { margin: 0; }
 .overtime-offer .btn { width: 100%; }
+
+/* Keep two independent actions aligned in wide result columns, so the reveal
+   stays in view while details open; mobile actions retain their stacked layout. */
+@media (min-width: 900px) {
+  #result-screen .result-actions-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; margin-top: 12px; }
+  #result-screen .result-actions-row .result-share-cta,
+  #result-screen .result-actions-row .result-details-toggle { margin-top: 0; }
+  #result-screen .result-component { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); column-gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+}
