@@ -590,10 +590,9 @@
   .history-btn:hover { border-color:#888; color:#aaa; }
   .history-badge { position:absolute; top:-6px; right:-6px; background:#e94560; color:#fff; font-size:0.6rem; border-radius:99px; padding:1px 5px; min-width:16px; text-align:center; }
   .history-panel { margin-top:12px; border-top:1px solid #222; padding-top:10px; }
-  .history-item { display:flex; align-items:center; justify-content:space-between; font-size:0.82rem; color:#888; padding:4px 0; border-bottom:1px solid #1a1a1a; gap:6px; }
-  .history-item strong { color:#eee; flex:1; }
-  .history-item .h-meta { font-size:0.75rem; white-space:nowrap; }
-  .history-item .h-retry { font-size:0.7rem; background:none; border:1px solid #333; color:#666; border-radius:6px; padding:2px 7px; cursor:pointer; white-space:nowrap; }
+  .history-item { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; text-align:left; font-size:0.875rem; color:var(--color-text-muted); padding:12px 0; border-bottom:1px solid var(--color-border); gap:8px; }
+  .history-item strong { grid-column:1/-1; min-width:0; color:#eee; overflow-wrap:anywhere; }
+  .history-item .h-meta { grid-column:1/-1; min-width:0; font-size:0.8rem; white-space:normal; overflow-wrap:anywhere; }
   .history-item .h-retry:hover { border-color:#e94560; color:#e94560; }
   .btn.history-delete { margin-top:12px; min-height:44px; }
 
@@ -669,7 +668,7 @@
 .btn-continue { background:linear-gradient(135deg,#e94560,#b83280); color:#fff; }
 .btn-retry-result { background:#1a4a8a; color:#fff; }
 .result-home-link { display:inline-flex; align-items:center; justify-content:center; margin:12px auto 0; padding:9px; border:0; background:transparent; color:#8b98ad; text-decoration:underline; cursor:pointer; }
-.history-item .h-retry, .history-item .h-view { font-size:0.7rem; background:none; border:1px solid #444; color:#aaa; border-radius:6px; padding:5px 7px; cursor:pointer; white-space:nowrap; min-height:32px; }
+.history-item .h-retry, .history-item .h-view { font-size:0.85rem; background:none; border:1px solid var(--color-border); color:var(--color-text-muted); border-radius:8px; padding:6px 8px; cursor:pointer; white-space:normal; overflow-wrap:anywhere; min-width:0; min-height:44px; }
 .work-recommendation { width:100%; padding:9px; border-radius:10px; background:rgba(255,255,255,0.62); text-align:left; }
 .work-recommendation.featured { border:1px solid rgba(245,158,11,0.22); }
 .work-recommendation .works-tag { display:inline-block; }

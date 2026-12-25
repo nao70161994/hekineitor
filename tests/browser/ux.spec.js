@@ -73,13 +73,13 @@ test('question host frames the answer, acknowledges the choice, and tracks progr
   await page.goto('/');
   await page.getByRole('button', {name: '診断をはじめる'}).click();
   await expect(page.getByText('今回の視点：作品・設定の好みとして')).toBeVisible();
-  await expect(page.locator('#question-progress')).toHaveAttribute('aria-valuetext', '質問 1 / 20');
+  await expect(page.locator('#question-progress')).toHaveAttribute('aria-valuetext', '0問回答済み、最大30問（早めに結果が出ることがあります）');
   await expect(page.getByText('最初の手がかりを見つけたよ')).toBeVisible();
 
   await page.getByRole('button', {name: 'はい', exact: true}).click();
   await expect(page.locator('#genie')).toHaveClass(/thinking/);
   await expect(page.locator('#question-text')).toHaveText('ふたりの距離が近づく展開が好き？');
-  await expect(page.locator('#question-progress')).toHaveAttribute('aria-valuetext', '質問 2 / 20');
+  await expect(page.locator('#question-progress')).toHaveAttribute('aria-valuetext', '1問回答済み、最大30問（早めに結果が出ることがあります）');
   await expect(page.getByText('今回の視点：人物・関係性の好みとして')).toBeVisible();
   await expect(page.locator('#genie')).toHaveClass(/acknowledge/);
   await expect(page.locator('#answer-status')).toHaveText('「はい」を手がかりに加えたよ。次の質問だね。');

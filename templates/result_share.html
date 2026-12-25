@@ -35,32 +35,34 @@
   }
   .card {
     background: #16213e; border-radius: 16px;
-    padding: 32px 24px; width: 100%; max-width: 400px;
+    padding: 32px 24px; width: 100%; min-width: 0; max-width: 400px;
     box-shadow: 0 8px 32px rgba(0,0,0,0.4);
     text-align: center;
   }
   .label { color: #8f98a8; font-size: 0.92rem; margin-bottom: 22px; letter-spacing: 0.04em; }
   .name { color: #f1f5f9; font-size: 1.75rem; font-weight: bold; margin-bottom: 18px; line-height: 1.35; }
+  .name, .desc, .share-box { overflow-wrap: anywhere; word-break: normal; }
   .prob { color: #b7c8df; font-size: 1.05rem; margin-bottom: 8px; letter-spacing: 0.03em; }
   .prob-note { color: #8792a6; font-size: 0.76rem; line-height: 1.55; margin-bottom: 22px; }
-  .desc { color: #6f7a8c; font-size: 0.82rem; line-height: 1.7; margin-bottom: 24px; }
+  .desc { color: #aab7d0; font-size: 0.82rem; line-height: 1.7; margin-bottom: 24px; }
   .share-box {
     background: #0d1b2a; border: 1px solid #23314d; border-radius: 10px;
     padding: 14px; color: #b8c0cc; font-size: 0.86rem; line-height: 1.85;
     margin-bottom: 18px; text-align: left; white-space: pre-line;
   }
   .share-link {
-    display: inline-block; background: #1d9bf0; color: #fff;
+    display: inline-block; background: #1d9bf0; color: #10121c;
     border-radius: 10px; padding: 12px 18px; width: 100%;
     text-decoration: none; font-weight: bold; margin-bottom: 10px;
   }
   .btn {
     display: inline-block; background: linear-gradient(135deg,#e94560,#f5a623);
-    color: #fff; border-radius: 10px; padding: 14px 24px;
+    color: #10121c; border-radius: 10px; padding: 14px 24px;
     font-size: 1rem; font-weight: bold; text-decoration: none;
     width: 100%;
   }
-  .sub { color: #555; font-size: 0.78rem; margin-top: 16px; }
+  .share-link:focus-visible, .btn:focus-visible { outline: 3px solid #e5e7eb; outline-offset: 3px; }
+  .sub { color: #aab7d0; font-size: 0.78rem; margin-top: 16px; }
   .adsense-slot { width: 100%; max-width: 400px; min-height: 90px; margin: 14px auto 0; overflow: hidden; opacity: 0.92; }
 </style>
 </head>
@@ -68,7 +70,7 @@
 <div class="card">
   <div class="label">あなたの『癖』は……</div>
   {% if fetish_name %}
-  <div class="name">{{ fetish_name }}</div>
+  <h1 class="name">{{ fetish_name }}</h1>
   {% if probability %}
   <div class="prob">候補スコア {{ probability }} / 100</div>
   <div class="prob-note">回答傾向と最近の表示回数を順位づけに反映した値です。正解の確率ではありません。</div>
@@ -76,7 +78,7 @@
   {% if desc %}<div class="desc">{{ desc }}</div>{% endif %}
   <div class="share-box">{{ share_text }}</div>
   {% else %}
-  <div class="name" style="color:#555">結果が見つかりません</div>
+  <h1 class="name">結果が見つかりません</h1>
   {% endif %}
   {% if fetish_name %}
   <a class="share-link" href="https://twitter.com/intent/tweet?{{ {'text': share_text ~ ' #へきネイター', 'url': share_url} | urlencode }}" target="_blank" rel="noopener">Xに記録する</a>

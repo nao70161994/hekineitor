@@ -36,7 +36,8 @@
 }
 .btn-start {
   min-height: 56px;
-  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-strong));
+  /* Keep white 16px button text above 4.5:1 across the entire gradient. */
+  background: linear-gradient(135deg, #cd2c53, #ba284b);
   box-shadow: 0 12px 28px rgba(217, 54, 88, 0.3);
 }
 .question-stage-label {
@@ -943,4 +944,23 @@ body[data-screen="result-screen"] #install-banner:not(.hidden) {
 #result-screen .result-share-cta .btn-share-primary:hover {
   border-color: rgba(192, 132, 252, .56);
   background: rgba(192, 132, 252, .14);
+}
+
+/* Short portrait viewports must show all five answer alternatives without hiding the host. */
+@media (orientation: portrait) and (max-width: 480px) and (max-height: 700px) {
+  body[data-screen="question-screen"] .genie-wrap { height: 104px; }
+  body[data-screen="question-screen"] #genie { width: 70px; height: 110px; }
+  body[data-screen="question-screen"] .genie-wrap::before { width: 160px; height: 92px; }
+  body[data-screen="question-screen"] .card { padding-top: 8px; padding-bottom: 12px; }
+  body[data-screen="question-screen"] .question-nav { margin-bottom: 4px; }
+  body[data-screen="question-screen"] .question-nav button { min-height: 44px; }
+  body[data-screen="question-screen"] .question-progress-track { margin: 0 2px 5px; }
+  body[data-screen="question-screen"] #question-screen .question-text { min-height: 0; padding: 9px 12px; margin: 0 0 5px; font-size: 1.06rem; line-height: 1.45; }
+  body[data-screen="question-screen"] .question-text::before { margin-bottom: 4px; }
+  body[data-screen="question-screen"] .question-context { margin: 0 0 5px; padding: 5px 8px; font-size: .76rem; }
+  body[data-screen="question-screen"] .answer-guide { margin: 2px 0 5px; font-size: .75rem; line-height: 1.4; }
+  body[data-screen="question-screen"] .btn-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  body[data-screen="question-screen"] .btn-group .btn { min-height: 48px; padding: 6px 4px; font-size: .84rem; line-height: 1.25; text-wrap: balance; }
+  body[data-screen="question-screen"] .btn-group [data-answer="0"] { grid-column: 1 / -1; width: calc((100% - 6px) / 2); justify-self: center; }
+  body[data-screen="question-screen"] .genie-line { margin-top: 6px; padding: 6px 8px; }
 }
