@@ -94,6 +94,10 @@ def question_signal_profiles(engine):
 
 def question_is_eligible(engine, question_id, asked, *, cold_start_limit=COLD_START_EXPLORATION_LIMIT):
     """Apply one eligibility policy to every question-selection path."""
+    # Keep retired question IDs and learned values for historical/session
+    # compatibility, while preventing any new selection of their old wording.
+    if engine.questions[question_id].get('retired'):
+        return False
     profile = question_signal_profile(engine, question_id)
     if profile['needs_review']:
         return False
@@ -127,6 +131,8 @@ def eligible_question_ids(engine, asked, *, cold_start_limit=COLD_START_EXPLORAT
     allow_cold_start = cold_start_asked < max(0, int(cold_start_limit))
     eligible = set()
     for question_id, profile in profiles.items():
+        if engine.questions[question_id].get('retired'):
+            continue
         if profile['needs_review']:
             continue
         if profile['exact_neutral'] and not profile['cold_start']:

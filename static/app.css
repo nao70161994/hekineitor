@@ -657,6 +657,7 @@
 }
 .answer-status { min-height: 1.5em; margin-top: 10px; color: #f5c56d; font-size: 0.78rem; text-align: center; }
 .answer-reconcile { width:100%; margin-top:8px; font-size:0.82rem; }
+
 .resume-banner { margin-top: 12px; padding: 12px; border: 1px solid #39435c; border-radius: 10px; text-align: left; }
 .resume-meta { margin: 6px 0 10px; color: #9eb0d0; font-size: 0.75rem; line-height: 1.5; }
 .resume-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }

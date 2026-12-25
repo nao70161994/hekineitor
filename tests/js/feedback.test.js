@@ -9,7 +9,15 @@ const teachSource = readFileSync(resolve(testDir, '../../static/teach.js'), 'utf
 
 function feedbackDom() {
   document.body.innerHTML = `
-    <div id="quick-feedback"><button></button></div>
+    <div id="quick-feedback">
+      <div class="quick-feedback-actions"><button data-feedback="no">違う</button></div>
+      <div id="overtime-offer" class="hidden"><p id="overtime-title" tabindex="-1">延長戦?</p>
+        <p id="overtime-compound-note" class="hidden">全候補が違う場合のみ</p>
+        <button data-action="continue-game" data-reject-current="true">延長戦へ</button>
+        <button data-feedback="no-final">正解を教える</button>
+        <button data-feedback="cancel-overtime">選び直す</button>
+      </div>
+    </div>
     <button data-action="toggle-detail-feedback"></button>
     <div id="quick-feedback-status" class="hidden"></div>
     <div id="confirm-items"><div class="confirm-item" data-id="1"></div></div>
@@ -71,6 +79,42 @@ describe('near-miss feedback', () => {
     await window.HekiFeedback.quickFeedback('no');
 
     expect(window.setGenieState).toHaveBeenCalledWith('miss');
+  });
+
+  it('offers overtime on a reject without marking the guess wrong or sending feedback', async () => {
+    window._guessData = {can_continue: true};
+    await window.HekiFeedback.quickFeedback('no');
+    expect(window.apiFetch).not.toHaveBeenCalled();
+    expect(document.getElementById('overtime-offer').classList.contains('hidden')).toBe(false);
+    expect(document.querySelector('#quick-feedback .quick-feedback-actions').classList.contains('hidden')).toBe(true);
+    await window.HekiFeedback.quickFeedback('cancel-overtime');
+    expect(window.apiFetch).not.toHaveBeenCalled();
+    expect(document.getElementById('overtime-offer').classList.contains('hidden')).toBe(true);
+    expect(document.querySelector('#quick-feedback .quick-feedback-actions').classList.contains('hidden')).toBe(false);
+    await window.HekiFeedback.quickFeedback('no');
+    window.apiFetch.mockResolvedValue({status: 'wrong', fetishes: [{id: 2, name: '候補'}]});
+    await window.HekiFeedback.quickFeedback('no-final');
+    expect(window.apiFetch).toHaveBeenCalledOnce();
+    expect(window.apiFetch).toHaveBeenCalledWith('/api/confirm', expect.objectContaining({correct: false, wrong_ids: [1]}));
+    expect(window.show).toHaveBeenCalledWith('teach-screen');
+  });
+
+  it('explains that rejecting a compound rejects all its displayed candidates', async () => {
+    window._guessData = {can_continue: true, compound: [{fetish_id: 2}]};
+    await window.HekiFeedback.quickFeedback('no');
+    expect(document.getElementById('overtime-compound-note').classList.contains('hidden')).toBe(false);
+    await window.HekiFeedback.quickFeedback('cancel-overtime');
+    window._guessData = {can_continue: true, compound: []};
+    await window.HekiFeedback.quickFeedback('no');
+    expect(document.getElementById('overtime-compound-note').classList.contains('hidden')).toBe(true);
+  });
+
+  it('uses the ordinary correction path if the question limit is reached', async () => {
+    window._guessData = {can_continue: false};
+    window.apiFetch.mockResolvedValue({status: 'wrong', fetishes: [{id: 2, name: '候補'}]});
+    await window.HekiFeedback.quickFeedback('no');
+    expect(window.apiFetch).toHaveBeenCalledWith('/api/confirm', expect.objectContaining({correct: false}));
+    expect(document.getElementById('overtime-offer').classList.contains('hidden')).toBe(true);
   });
 
   it('keeps a near-miss choice single-select and finalizes skipped feedback', async () => {

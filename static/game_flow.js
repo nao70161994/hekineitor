@@ -5,6 +5,7 @@ window.HekiGameFlow = (() => {
   let dropoffSent = false;
   let pendingAnswerRequest = null;
   let pendingAnswerTimer = null;
+  let overtimeReconcile = null;
 
 
 function resetAnswerPending(failed = false) {
@@ -48,6 +49,7 @@ function setAnswerPending(answer) {
 
 // A new or resumed server session cannot reconcile an answer from the old session.
 function beginAnswerSession() {
+  clearOvertimeReconcile();
   pendingAnswerRequest = null;
   currentQuestionId = null;
   answeredCount = 0;
@@ -147,11 +149,18 @@ function showQuestion(data, previousAnswer = null) {
   }
   const genieLine = document.getElementById('genie-line');
   if (genieLine) {
-    genieLine.textContent = data.hint || data.progress_message || 'あなたの答えから、少しずつ輪郭を探しているよ。';
+    const phase = answeredCount === 0
+      ? 'ふふ、まずは直感で答えてみて。'
+      : answeredCount < 5
+        ? '少しずつ、君の好きなものを探っていくよ。'
+        : answeredCount < 12
+          ? '手がかりが集まってきたね。まだ他の切り口も見てみよう。'
+          : 'いくつか候補があるよ。決め手を探ってみよう。';
+    genieLine.textContent = data.hint || data.progress_message || phase;
   }
   const answerGuide = document.getElementById("answer-guide");
   answerGuide?.classList.toggle("hidden", answeredCount > 0);
-  document.getElementById("btn-back").style.visibility = answeredCount > 0 ? "visible" : "hidden";
+  document.getElementById("btn-back").style.visibility = answeredCount > 0 && data.back_allowed !== false ? "visible" : "hidden";
   show("question-screen");
   if (previousAnswer != null) {
     const answerButton = [...document.querySelectorAll('#question-screen [data-action="send-answer"]')]
@@ -352,17 +361,86 @@ async function quickRetry() {
 }
 
 
-async function continueGame() {
-  if (_fetching || window._guessData?._historyReplay) return;
+function lockOvertimeReconcile() {
+  const retry = document.getElementById('overtime-continue');
+  const title = document.getElementById('overtime-title');
+  if (!retry) return;
+  if (!overtimeReconcile) {
+    overtimeReconcile = {
+      buttons: [...document.querySelectorAll('#result-screen button')].map(button => [button, button.disabled]),
+      retry,
+      title,
+      retryText: retry.textContent,
+      titleText: title?.textContent,
+    };
+  }
+  overtimeReconcile.buttons.forEach(([button]) => { button.disabled = button !== retry; });
+  retry.textContent = '延長戦の送信状況を再確認';
+  if (title) title.textContent = '延長戦の送信状況を確認できなかったよ。同じ操作を再試行してね。';
+  retry.focus();
+}
+
+function clearOvertimeReconcile() {
+  if (!overtimeReconcile) return;
+  const {buttons, retry, title, retryText, titleText} = overtimeReconcile;
+  buttons.forEach(([button, disabled]) => { button.disabled = disabled; });
+  retry.textContent = retryText;
+  if (title) title.textContent = titleText;
+  overtimeReconcile = null;
+}
+
+async function continueGame(rejectCurrent = false) {
+  if (_fetching || window._guessData?._historyReplay || window._guessData?.can_continue === false) return;
+  if (overtimeReconcile && !rejectCurrent) return;
   setFetching(true);
   try {
-    const data = await apiFetch('/api/continue');
+    if (rejectCurrent) {
+      // Keep the answers available if the server commits the rejection but
+      // the next-question response is lost (or the page is reloaded).
+      window.HekiDraft?.markContinuationPending?.();
+      _saveDraft();
+    }
+    const body = rejectCurrent ? {
+      reject_current: true,
+      fetish_id: window._guessedId,
+      compound_ids: window._compoundIds || [],
+      answered_count: window._guessData?.answered_count,
+    } : undefined;
+    const data = await apiFetch('/api/continue', body);
     if (data.action === 'question') {
+      clearOvertimeReconcile();
+      if (Array.isArray(data.exclude_ids)) {
+        if (window.HekiState) window.HekiState.setExcludedIds(data.exclude_ids);
+        else {
+          window._excludedIds = data.exclude_ids;
+          if (window.gameState) window.gameState.excludedIds = data.exclude_ids;
+        }
+      }
+      window.HekiDraft?.markContinued?.(data.overtime_floor);
       _saveDraft();
       showQuestion(data);
     } else {
+      if (rejectCurrent) {
+        clearOvertimeReconcile();
+        window.HekiDraft?.clearContinuationPending?.();
+        _pauseDraft();
+      }
       showToast('これ以上質問できません', '#7f8c8d');
     }
+  } catch (error) {
+    if (rejectCurrent) {
+      if (error?.message === 'session_expired') {
+        // apiFetch moved to the home screen; keep the saved answers.
+        clearOvertimeReconcile();
+      } else if (ambiguousAnswerFailure(error)) {
+        lockOvertimeReconcile();
+      } else {
+        clearOvertimeReconcile();
+        window.HekiDraft?.clearContinuationPending?.();
+        _pauseDraft();
+      }
+    }
+    // apiFetch surfaced the error. An ambiguous failure keeps the draft.
   } finally {
     setFetching(false);
   }
@@ -393,4 +471,4 @@ window.goBack = () => window.HekiGameFlow.goBack();
 window.sendAnswer = ans => window.HekiGameFlow.sendAnswer(ans);
 window.quickRetry = () => window.HekiGameFlow.quickRetry();
 window.showGuess = data => window.HekiGameFlow.showGuess(data);
-window.continueGame = () => window.HekiGameFlow.continueGame();
+window.continueGame = rejected => window.HekiGameFlow.continueGame(rejected);

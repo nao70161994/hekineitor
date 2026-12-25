@@ -964,3 +964,19 @@ body[data-screen="result-screen"] #install-banner:not(.hidden) {
   body[data-screen="question-screen"] .btn-group [data-answer="0"] { grid-column: 1 / -1; width: calc((100% - 6px) / 2); justify-self: center; }
   body[data-screen="question-screen"] .genie-line { margin-top: 6px; padding: 6px 8px; }
 }
+
+/* Keep the result and optional sharing in the foreground of the reveal. */
+.result-component { display: grid; gap: 2px; text-align: left; }
+.result-component + .result-component { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(170,183,208,.2); }
+.result-component strong { color: var(--color-text, #eee); }
+.result-first-clue { margin-top: 12px; text-align: left; font-size: .8rem; line-height: 1.6; color: var(--color-text-muted); border-left: 2px solid #c084fc; padding-left: 10px; overflow-wrap: anywhere; }
+.result-share-cta .share-disclosure { text-align: center; margin: 6px 0 0; }
+@media (max-width: 600px) and (orientation: portrait) {
+  body[data-screen="result-screen"] .genie-wrap { height: 104px; }
+  body[data-screen="result-screen"] .genie-wrap #genie { width: 66px; height: 104px; }
+}
+
+.overtime-offer { display: grid; gap: 8px; text-align: center; }
+.overtime-offer.hidden { display: none; }
+.overtime-offer p { margin: 0; }
+.overtime-offer .btn { width: 100%; }

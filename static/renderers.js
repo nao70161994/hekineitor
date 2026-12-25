@@ -90,7 +90,34 @@ window.HekiRenderers = (() => {
       .map(item => `${item.fetish_name}: ${item.fetish_desc || ""}`)
       .filter(Boolean)
       .join("\n");
-    setText("result-desc", data.fetish_desc || "");
+    const resultDesc = document.getElementById('result-desc');
+    if (resultDesc) {
+      resultDesc.textContent = '';
+      if ((data.compound || []).length) {
+        for (const item of [data, ...data.compound]) {
+          const row = document.createElement('div');
+          row.className = 'result-component';
+          const name = document.createElement('strong');
+          name.textContent = item.fetish_name || '';
+          row.append(name);
+          if (item.fetish_desc) {
+            const description = document.createElement('span');
+            description.textContent = item.fetish_desc;
+            row.append(description);
+          }
+          resultDesc.append(row);
+        }
+      } else {
+        resultDesc.textContent = data.fetish_desc || '';
+      }
+    }
+    const clue = document.getElementById('result-first-clue');
+    if (clue) {
+      const answerLabels = {'1': 'はい', '0.5': 'どちらかといえばはい', '-0.5': 'どちらかといえばいいえ', '-1': 'いいえ'};
+      const reason = !data.provisional && (data.reasons || []).find(item => item.text && answerLabels[item.ans]);
+      clue.textContent = reason ? `魔人の手がかり：「${reason.text}」に「${answerLabels[reason.ans]}」` : '';
+      clue.classList.toggle('hidden', !reason);
+    }
     setText(
       "result-detail-desc",
       [data.compound_explanation, compoundDetails].filter(Boolean).join("\n"),
@@ -119,7 +146,7 @@ window.HekiRenderers = (() => {
 
     animateCandidateScore(data.probability);
     renderTopChart(data.top_chart, escapeHtml);
-    resetFeedbackControls(Boolean(data._historyReplay));
+    resetFeedbackControls(Boolean(data._historyReplay), data.can_continue !== false);
     renderConfirmItems(data, escapeHtml);
     renderProfile(data.profile, escapeHtml);
     renderRelated(data.related, escapeHtml);
@@ -139,11 +166,16 @@ window.HekiRenderers = (() => {
     const kicker = document.getElementById('result-kicker');
     const badges = document.getElementById('result-badges');
     const rival = document.getElementById('result-rival');
+    const round = data.continued === true ? '延長戦の推理' : '最初の推理';
     if (kicker) kicker.textContent = data._historyReplay
       ? (data.provisional ? '過去の診断結果（暫定）です。' : '過去の診断結果です。')
       : data.provisional
-        ? (data.provisional_message || 'まだ読み切れません。今の回答から見える暫定結果です。')
-        : 'あなたの『癖』は……';
+        ? ({
+            low_confidence: `自信はまだ少しないけど、${round}は……（暫定）`,
+            question_pool_exhausted: `質問はここまで。${round}は……（暫定）`,
+            insufficient_information: `手がかりは少ないけど、${round}は……（暫定）`,
+          }[data.provisional_reason] || data.provisional_message || 'まだ読み切れないな。今の推理は……（暫定）')
+        : `手がかりをつないだよ。${round}は……`;
     if (badges) {
       badges.innerHTML = `<span id="result-prob" aria-describedby="result-score-note">候補スコア ${escapeHtml(data.probability)} / 100</span>`;
     }
@@ -151,7 +183,9 @@ window.HekiRenderers = (() => {
       if (data.provisional) {
         rival.textContent = data._historyReplay
           ? '保存時点の候補スコアです。'
-          : '追加質問に答えると、結果をさらに絞り込めます。';
+          : data.can_continue === false
+            ? '今の手がかりではここまで。別の角度から遊び直せます。'
+            : '追加質問に答えると、結果をさらに絞り込めます。';
       } else if (data.runner_up && data.runner_up.gap_points > 0) {
         rival.textContent = `対抗候補「${data.runner_up.fetish_name}」との差は${data.runner_up.gap_points}ポイントでした。`;
       } else if (data.runner_up) {
@@ -199,7 +233,7 @@ window.HekiRenderers = (() => {
     }
   }
 
-  function resetFeedbackControls(historyReplay = false) {
+  function resetFeedbackControls(historyReplay = false, canContinue = true) {
     const quickFeedback = document.getElementById("quick-feedback");
     const quickFeedbackStatus = document.getElementById("quick-feedback-status");
     if (quickFeedback) {
@@ -207,11 +241,11 @@ window.HekiRenderers = (() => {
       quickFeedback.querySelectorAll("button").forEach(btn => { btn.disabled = historyReplay; });
     }
     // Replaying a local result does not restore the server-side diagnosis session.
-    const continueButton = document.querySelector('[data-action="continue-game"]');
-    if (continueButton) {
-      continueButton.classList.toggle('hidden', historyReplay);
-      continueButton.disabled = historyReplay;
-    }
+    document.querySelectorAll('[data-action="continue-game"]').forEach(continueButton => {
+      continueButton.classList.toggle('hidden', historyReplay || !canContinue);
+      continueButton.disabled = historyReplay || !canContinue;
+    });
+    window.HekiFeedback?.resetOvertimeOffer();
     if (quickFeedbackStatus) {
       quickFeedbackStatus.textContent = "";
       quickFeedbackStatus.classList.add("hidden");

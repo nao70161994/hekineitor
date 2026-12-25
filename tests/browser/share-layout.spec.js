@@ -22,7 +22,7 @@ test('public share page keeps long labels and actions within a narrow viewport',
     expect(layout.document).toBeLessThanOrEqual(1);
     expect(layout.heading).toBeLessThanOrEqual(1);
     expect(layout.preview).toBeLessThanOrEqual(1);
-    await expect(page.getByRole('link', {name: 'Xに記録する'})).toBeVisible();
-    await expect(page.getByRole('link', {name: '次はあなたの番です……'})).toBeVisible();
+    await expect(page.getByRole('link', {name: 'この結果をXで紹介する'})).toBeVisible();
+    await expect(page.getByRole('link', {name: 'あなたも魔人に当てさせる'})).toBeVisible();
   }
 });

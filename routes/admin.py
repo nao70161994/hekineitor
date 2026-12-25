@@ -608,6 +608,8 @@ def delete_compound_works(ctx, key):
 def toggle_question(ctx, q_id):
     if q_id < 0 or q_id >= len(ctx.engine.questions):
         return ctx.jsonify({'status': 'error', 'message': '不正な質問IDです'}), 400
+    if ctx.engine.questions[q_id].get('retired'):
+        return ctx.jsonify({'status': 'error', 'message': '廃止済みの質問です'}), 409
     disabled = ctx.engine.toggle_question_disabled(q_id)
     return ctx.jsonify({'status': 'ok', 'disabled': disabled})
 
@@ -814,6 +816,8 @@ def repair_promoted_stats_history(ctx):
 
 
 def edit_question(ctx, q_idx):
+    if 0 <= q_idx < len(ctx.engine.questions) and ctx.engine.questions[q_idx].get('retired'):
+        return ctx.jsonify({'status': 'error', 'message': '廃止済みの質問です'}), 409
     data = ctx.request.get_json(silent=True) or {}
     text = (data.get('text') or '').strip()
     if not text:

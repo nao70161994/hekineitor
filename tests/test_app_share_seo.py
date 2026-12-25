@@ -31,19 +31,49 @@ class TestShareAndSEO(APITestCase):
         body = res.data.decode('utf-8')
         self.assertIn('NTR', body)
         self.assertIn('82', body)
-        self.assertIn('あなたの『癖』は……', body)
+        self.assertIn('魔人の推理結果', body)
         self.assertIn('候補スコア 82 / 100', body)
         self.assertIn('正解の確率ではありません', body)
-        self.assertIn('次はあなたの番です……', body)
+        self.assertIn('あなたなら、何を見抜かれる？', body)
         self.assertNotIn('称号', body)
         self.assertNotIn('レア度', body)
         self.assertIn('og:url', body)
         self.assertIn(f'/r?f={ENCODED_NTR_RESULT}&amp;p=82&amp;d=', body)
         self.assertNotRegex(body, r'https?://[^" ]+/r/[0-9A-Za-z]{4,12}')
-        self.assertIn('あなたの『癖』は…… NTR（寝取られ）', body)
+        self.assertIn('魔人の推理結果 NTR（寝取られ）', body)
         self.assertIn(f'/ogp.png?f={ENCODED_NTR_RESULT}&amp;p=82', body)
         self.assertEqual(res.headers.get('X-Robots-Tag'), 'noindex, follow')
         self.assertIn('name="robots" content="noindex,follow"', body)
+
+    def test_provisional_snapshot_and_legacy_share_preserve_disclosure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'share_links.json')
+            with patch.dict(os.environ, {'SHARE_LINKS_PATH': path}):
+                with self.client.session_transaction() as sess:
+                    sess['last_share_result'] = {
+                        'name': '眼鏡',
+                        'probability': '42',
+                        'desc': '説明',
+                        'provisional': True,
+                    }
+                res = self.client.post('/api/share_link', json={'name': '眼鏡', 'provisional': False})
+                self.assertEqual(res.status_code, 200)
+                data = res.get_json()
+                self.assertTrue(data['result']['provisional'])
+                html = self.client.get(data['share_url']).data.decode('utf-8')
+                self.assertIn('魔人の推理結果（暫定）', html)
+                self.assertNotIn('あなたの『癖』は', html)
+                snapshot_png = self.client.get(data['share_url'] + '/ogp.png')
+                provisional_png = self.client.get('/ogp.png', query_string={'f': '眼鏡', 'p': '42', 'provisional': '1'})
+                ordinary_png = self.client.get('/ogp.png', query_string={'f': '眼鏡', 'p': '42'})
+                self.assertEqual(snapshot_png.status_code, 200)
+                self.assertEqual(snapshot_png.data, provisional_png.data)
+                self.assertNotEqual(snapshot_png.data, ordinary_png.data)
+                legacy_html = self.client.get(
+                    '/r', query_string={'f': '眼鏡', 'p': '42', 'provisional': '1'}
+                ).data.decode('utf-8')
+                self.assertIn('魔人の推理結果（暫定）', legacy_html)
+                self.assertIn('p=42&amp;provisional=1', legacy_html)
 
     def test_legacy_result_share_does_not_create_short_link(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -202,15 +232,15 @@ class TestShareAndSEO(APITestCase):
 
     def test_ogp_texts_fall_back_to_ascii_when_cjk_font_is_missing(self):
         texts = ogp_service._ogp_texts('眼鏡', '88', cjk_supported=False)
-        self.assertEqual(texts['label'], 'Your observed pattern is...')
+        self.assertEqual(texts['label'], 'The genie guessed...')
         self.assertEqual(texts['name'], 'Megane')
         self.assertEqual(texts['prob'], 'Candidate score 88/100')
-        self.assertEqual(texts['side'], 'Next observation: you.')
+        self.assertEqual(texts['side'], 'What would the genie guess for you?')
         self.assertEqual(texts['mark_sub'], 'LOG')
 
     def test_ogp_texts_keep_japanese_when_cjk_font_is_available(self):
         texts = ogp_service._ogp_texts('眼鏡', '88', cjk_supported=True)
-        self.assertEqual(texts['label'], 'あなたの『癖』は……')
+        self.assertEqual(texts['label'], '魔人の推理結果')
         self.assertEqual(texts['name'], '眼鏡')
         self.assertEqual(texts['prob'], '候補スコア 88/100')
         self.assertEqual(texts['mark'], 'AI')
@@ -218,7 +248,7 @@ class TestShareAndSEO(APITestCase):
 
     def test_legacy_svg_ogp_uses_ai_badge_instead_of_question_mark(self):
         svg = ogp_service.render_svg('眼鏡', '88')
-        self.assertIn('>あなたの『癖』は……</text>', svg)
+        self.assertIn('>魔人の推理結果</text>', svg)
         self.assertIn('>候補スコア 88/100</text>', svg)
         self.assertIn('<rect x="412" y="', svg)
         self.assertIn('width="376" height="56"', svg)

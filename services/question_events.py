@@ -488,7 +488,8 @@ def event_report(
                 and disc < engine_question_selection.COLD_START_REVIEW_DISCRIMINATION
             )
         is_cold_start = neutral_seed
-        legacy_no_signal = not neutral_seed and question_id in question_stats and exact_neutral
+        retired = bool(question.get('retired'))
+        legacy_no_signal = not retired and not neutral_seed and question_id in question_stats and exact_neutral
         if not is_cold_start:
             maturity = 'not_applicable'
         elif mature:
@@ -499,7 +500,9 @@ def event_report(
             maturity = 'needs_review'
         else:
             maturity = 'learning'
-        if legacy_no_signal:
+        if retired:
+            selection_status = 'retired'
+        elif legacy_no_signal:
             selection_status = 'legacy_no_signal'
         elif maturity == 'mature':
             selection_status = 'active'

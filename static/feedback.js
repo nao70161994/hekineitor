@@ -41,10 +41,40 @@ window.HekiFeedback = (() => {
     toggle.textContent = willOpen ? '評価を閉じる' : '各結果を詳しく評価する';
   }
 
+  function resetOvertimeOffer() {
+    const panel = document.getElementById('overtime-offer');
+    panel?.classList.add('hidden');
+    document.querySelector('#quick-feedback .quick-feedback-actions')?.classList.remove('hidden');
+  }
+
+  function offerOvertime() {
+    const panel = document.getElementById('overtime-offer');
+    if (!panel || window._guessData?.can_continue !== true) return false;
+    window.setGenieState?.('miss');
+    document.querySelector('#quick-feedback .quick-feedback-actions')?.classList.add('hidden');
+    const hasCompound = Array.isArray(window._guessData?.compound) && window._guessData.compound.length > 0;
+    document.getElementById('overtime-compound-note')?.classList.toggle('hidden', !hasCompound);
+    panel.classList.remove('hidden');
+    document.getElementById('overtime-title')?.focus();
+    return true;
+  }
+
   async function quickFeedback(kind) {
     if (window.gameState?.fetching || window._guessData?._historyReplay) return;
+    if (kind === 'cancel-overtime') {
+      resetOvertimeOffer();
+      window.setGenieState?.('reveal');
+      document.querySelector('[data-feedback="no"]')?.focus();
+      return;
+    }
     const ids = resultFeedbackIds();
     if (!ids.length) return;
+    // Ask before recording feedback: the chosen next action decides whether to extend or teach.
+    if (kind === 'no' && offerOvertime()) return;
+    if (kind === 'no-final') {
+      resetOvertimeOffer();
+      kind = 'no';
+    }
     setFetching(true);
     window.setGenieState?.(kind === 'yes' ? 'celebrate' : kind === 'no' ? 'miss' : 'thinking');
     try {
@@ -56,7 +86,7 @@ window.HekiFeedback = (() => {
           compound_ids: window._compoundIds || [],
         });
         if (!data) return;
-        showQuickFeedbackStatus(testPlayMessage(data, 'ありがとうございます。正解として学習しました。'));
+        showQuickFeedbackStatus(testPlayMessage(data, 'やった！ 当たったね。正解として学習しました。'));
       } else if (kind === 'maybe') {
         setAllItemStates('maybe');
         const data = await apiFetch('/api/confirm', {
@@ -72,7 +102,7 @@ window.HekiFeedback = (() => {
           window._teachSelected = new Map();
           window._teachCorrectIds = [];
           window._addOnlyMode = 'maybe_deferred';
-          document.getElementById('teach-label').textContent = '最も近い候補を1つ選んでください';
+          document.getElementById('teach-label').textContent = '惜しかったか……最も近い候補を1つ教えてくれる？';
           renderTeachCandidates(data.fetishes, {compact: true});
           show('teach-screen');
           return;
@@ -93,7 +123,7 @@ window.HekiFeedback = (() => {
           window._teachSelected = new Map();
           window._teachCorrectIds = [];
           window._addOnlyMode = false;
-          document.getElementById('teach-label').textContent = '正解の性癖を選んでください（なければ下から追加できます）';
+          document.getElementById('teach-label').textContent = 'むむ、読み違えたか。近い性癖を教えてくれる？（任意・下から追加もできます）';
           renderTeachCandidates(data.fetishes);
           show('teach-screen');
           return;
@@ -206,7 +236,7 @@ window.HekiFeedback = (() => {
     updateTeachSubmitBtn();
   }
 
-  return {resultFeedbackIds, toggleDetailFeedback, quickFeedback, setItemState, submitConfirm};
+  return {resultFeedbackIds, toggleDetailFeedback, quickFeedback, setItemState, submitConfirm, resetOvertimeOffer};
 })();
 
 window._resultFeedbackIds = () => window.HekiFeedback.resultFeedbackIds();

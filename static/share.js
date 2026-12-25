@@ -40,23 +40,24 @@ window.HekiShare = (() => {
   }
 
   function buildShareText(name, probability, guessData = {}) {
-    if (guessData.share_text) return guessData.share_text;
     const result = name ? `『${name}』` : '診断結果';
+    const provisional = guessData.provisional === true ? '（暫定）' : '';
     const score = probability !== '' && probability != null
-      ? `\n候補スコア ${probability} / 100（回答傾向にもとづく順位づけ用の値。正解の確率ではありません）`
+      ? `\n候補スコア ${probability} / 100（正解の確率ではありません。）`
       : '';
-    return `へきネイターの観測結果: ${result}${score}`;
+    return `私の推理結果${provisional}：${result}${score}\nあなたなら、何を見抜かれる？`;
   }
 
-  function legacyShareUrl(name, probability, desc) {
+  function legacyShareUrl(name, probability, desc, provisional = false) {
     const shareUrl = new URL('/r', window.location.origin);
     shareUrl.searchParams.set('f', name);
     if (probability !== '') shareUrl.searchParams.set('p', probability);
     if (desc) shareUrl.searchParams.set('d', desc);
+    if (provisional) shareUrl.searchParams.set('provisional', '1');
     return shareUrl.toString();
   }
 
-  async function createShortShareUrl(name, probability, desc) {
+  async function createShortShareUrl(name, probability, desc, provisional) {
     try {
       const res = await fetch('/api/share_link', {
         method: 'POST',
@@ -65,7 +66,7 @@ window.HekiShare = (() => {
       });
       if (!res.ok) return '';
       const data = await res.json();
-      if (!data.share_url) return '';
+      if (!data.share_url || Boolean(data.result?.provisional) !== provisional) return '';
       return new URL(data.share_url, window.location.origin).toString();
     } catch (error) {
       return '';
@@ -75,12 +76,12 @@ window.HekiShare = (() => {
   function shareInputs(name = diagnosedName) {
     const guessData = window._guessData || {};
     const probability = guessData.probability ?? '';
-    const desc = (guessData.fetish_desc || '').slice(0, 80);
-    return {guessData, probability, desc, name: name || diagnosedName || ''};
+    const desc = [guessData.fetish_desc, ...(guessData.compound || []).map(item => item.fetish_desc)].filter(Boolean).join('\n').slice(0, 120);
+    return {guessData, probability, desc, name: name || diagnosedName || '', provisional: guessData.provisional === true, historyReplay: guessData._historyReplay === true};
   }
 
   function payloadKey(inputs) {
-    return [inputs.name, inputs.probability, inputs.desc].join('\u001f');
+    return [inputs.name, inputs.probability, inputs.desc, inputs.provisional, inputs.historyReplay].join('\u001f');
   }
 
   function buildPayload(inputs, url) {
@@ -97,12 +98,12 @@ window.HekiShare = (() => {
     const inputs = shareInputs(name);
     const key = payloadKey(inputs);
     if (!cachedPayload || cachedPayloadKey !== key) {
-      cachedPayload = buildPayload(inputs, legacyShareUrl(inputs.name, inputs.probability, inputs.desc));
+      cachedPayload = buildPayload(inputs, legacyShareUrl(inputs.name, inputs.probability, inputs.desc, inputs.provisional));
       cachedPayloadKey = key;
     }
-    if (pendingPayloadKey !== key) {
+    if (!inputs.historyReplay && pendingPayloadKey !== key) {
       pendingPayloadKey = key;
-      createShortShareUrl(inputs.name, inputs.probability, inputs.desc).then(shortUrl => {
+      createShortShareUrl(inputs.name, inputs.probability, inputs.desc, inputs.provisional).then(shortUrl => {
         if (!shortUrl || cachedPayloadKey !== key) return;
         cachedPayload = buildPayload(inputs, shortUrl);
       }).catch(() => {});
@@ -147,7 +148,7 @@ window.HekiShare = (() => {
         showShareOptions(payload, 'native-failure');
       };
       try {
-        Promise.resolve(navigator.share({title: `あなたの『癖』は…… 『${name || '???'}』`, text: payload.text, url: payload.url}))
+        Promise.resolve(navigator.share({title: `魔人の推理結果${payload.guessData.provisional === true ? '（暫定）' : ''} 『${name || '???'}』`, text: payload.text, url: payload.url}))
           .then(() => trackShareEvent('web_share_success', {resultName: name, channel: 'web_share', success: true}))
           .catch(onFailure);
       } catch (error) {

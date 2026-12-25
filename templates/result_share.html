@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ fetish_name }} — へきネイター {{ display_version }}</title>
 <meta name="robots" content="noindex,follow">
-<meta name="description" content="あなたの『癖』は…… {{ fetish_name }}{% if probability %} 候補スコア{{ probability }}/100（回答傾向にもとづく順位づけ用の値。正解の確率ではありません）{% endif %}">
-<meta property="og:title" content="あなたの『癖』は…… {{ fetish_name }}">
-<meta property="og:description" content="{% if probability %}候補スコア{{ probability }}/100。回答傾向にもとづく順位づけ用の値で、正解の確率ではありません。{% endif %}次はあなたの番です……">
+<meta name="description" content="魔人の推理結果{% if provisional %}（暫定）{% endif %} {{ fetish_name }}{% if probability %} 候補スコア{{ probability }}/100（回答傾向と最近の表示回数を反映した順位づけ用の値。正解の確率ではありません）{% endif %}">
+<meta property="og:title" content="魔人の推理結果{% if provisional %}（暫定）{% endif %} {{ fetish_name }}">
+<meta property="og:description" content="{% if probability %}候補スコア{{ probability }}/100。回答傾向と最近の表示回数を反映した順位づけ用の値で、正解の確率ではありません。{% endif %}あなたなら、何を見抜かれる？">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ share_url }}">
 {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
@@ -15,8 +15,8 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="あなたの『癖』は…… {{ fetish_name }}">
-<meta name="twitter:description" content="{% if probability %}候補スコア{{ probability }}/100。回答傾向にもとづく順位づけ用の値で、正解の確率ではありません。{% endif %}次はあなたの番です……">
+<meta name="twitter:title" content="魔人の推理結果{% if provisional %}（暫定）{% endif %} {{ fetish_name }}">
+<meta name="twitter:description" content="{% if probability %}候補スコア{{ probability }}/100。回答傾向と最近の表示回数を反映した順位づけ用の値で、正解の確率ではありません。{% endif %}あなたなら、何を見抜かれる？">
 {% if og_image %}<meta name="twitter:image" content="{{ og_image }}">{% endif %}
 <meta name="twitter:image:alt" content="へきネイター診断結果 {{ fetish_name }}">
 {% if adsense_client and ad_slot %}
@@ -53,7 +53,7 @@
   .share-link {
     display: inline-block; background: #1d9bf0; color: #10121c;
     border-radius: 10px; padding: 12px 18px; width: 100%;
-    text-decoration: none; font-weight: bold; margin-bottom: 10px;
+    text-decoration: none; font-weight: bold; margin-top: 10px; margin-bottom: 0;
   }
   .btn {
     display: inline-block; background: linear-gradient(135deg,#e94560,#f5a623);
@@ -68,7 +68,7 @@
 </head>
 <body>
 <div class="card">
-  <div class="label">あなたの『癖』は……</div>
+  <div class="label">魔人の推理結果{% if provisional %}（暫定）{% endif %}</div>
   {% if fetish_name %}
   <h1 class="name">{{ fetish_name }}</h1>
   {% if probability %}
@@ -80,10 +80,10 @@
   {% else %}
   <h1 class="name">結果が見つかりません</h1>
   {% endif %}
+  <a class="btn" href="/">あなたも魔人に当てさせる</a>
   {% if fetish_name %}
-  <a class="share-link" href="https://twitter.com/intent/tweet?{{ {'text': share_text ~ ' #へきネイター', 'url': share_url} | urlencode }}" target="_blank" rel="noopener">Xに記録する</a>
+  <a class="share-link" href="https://twitter.com/intent/tweet?{{ {'text': share_text ~ ' #へきネイター', 'url': share_url} | urlencode }}" target="_blank" rel="noopener">この結果をXで紹介する</a>
   {% endif %}
-  <a class="btn" href="/">次はあなたの番です……</a>
   {% set placement = 'share' %}
   {% include '_adsense_slot.html' with context %}
   <div class="sub">へきネイター {{ display_version }}</div>

@@ -43,7 +43,7 @@ window.HekiEvents = (() => {
     else if (action === 'toggle-detail-feedback') toggleDetailFeedback();
     else if (action === 'toggle-result-details') window.HekiRenderers?.toggleResultDetails(el);
     else if (action === 'toggle-result-actions') window.HekiRenderers?.toggleResultActions(el);
-    else if (action === 'continue-game') continueGame();
+    else if (action === 'continue-game') continueGame(el.dataset.rejectCurrent === 'true');
     else if (action === 'show-start') showStart();
     else if (action === 'start-excluding') startExcluding();
     else if (action === 'quick-retry') quickRetry();

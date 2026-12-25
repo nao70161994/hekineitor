@@ -155,6 +155,20 @@ class TestEngineQuestionSelectionRegression(unittest.TestCase):
         self.assertTrue(engine_question_selection.question_is_eligible(self.engine, 143, []))
         self.assertFalse(engine_question_selection.question_is_eligible(self.engine, 144, [143]))
 
+    def test_retired_question_keeps_column_but_never_enters_eligible_pool(self):
+        question_id = 74
+        self.assertTrue(self.engine.questions[question_id]['retired'])
+        # A previously learned, discriminative question still cannot be chosen.
+        for fetish_idx in range(len(self.engine.fetishes)):
+            self.engine.matrix['yes'][fetish_idx][question_id] = 18 if fetish_idx % 2 else 2
+            self.engine.matrix['total'][fetish_idx][question_id] = 20
+        engine_question_selection.invalidate_question_signal_cache(self.engine)
+        self.assertFalse(engine_question_selection.question_signal_profile(self.engine, question_id)['exact_neutral'])
+        self.assertFalse(engine_question_selection.question_is_eligible(self.engine, question_id, []))
+        self.assertNotIn(question_id, engine_question_selection.eligible_question_ids(self.engine, []))
+        self.assertNotEqual(self.engine.best_question({}, []), question_id)
+        self.assertNotEqual(self.engine.best_disambiguating_question({}, []), question_id)
+
     def test_cold_start_question_moves_to_normal_pool_after_feedback_and_discrimination(self):
         question_id = 143
         split = len(self.engine.fetishes) // 2

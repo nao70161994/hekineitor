@@ -7,6 +7,7 @@ from services import share, share_links
 MAX_NEW_FETISHES_PER_DIAGNOSIS = 3
 MAX_EXCLUDE_IDS = 256
 _SHOWN_QUESTIONS_KEY = 'shown_question_payloads'
+_REJECT_CONTINUE_KEY = 'last_reject_continue'
 
 
 def question_payload(
@@ -58,6 +59,11 @@ def _remember_question_payload(ctx, payload):
         'progress_message',
         'contradictions',
         'recovery_fallback',
+        'exclude_ids',
+        'continued',
+        'wrong_feedback_recorded',
+        'overtime_floor',
+        'back_allowed',
     )
     compact = {key: payload[key] for key in allowed if key in payload}
     history = dict(ctx.session.get(_SHOWN_QUESTIONS_KEY, {}))
@@ -69,6 +75,10 @@ def _remember_question_payload(ctx, payload):
 
 
 def _question_response(ctx, payload):
+    floor = int(ctx.session.get('overtime_floor', 0) or 0)
+    if floor:
+        payload['overtime_floor'] = floor
+        payload['back_allowed'] = len(ctx.session.get('answers', {})) > floor
     return ctx.jsonify(_remember_question_payload(ctx, payload))
 
 
@@ -353,6 +363,35 @@ def start(ctx):
     )
 
 
+def _finish_guess(ctx, answers, *, reason=None, can_continue=True):
+    """Use raw evidence for uncertainty labels, never for replacing result ranking."""
+    ctx.session.pop('provisional_result', None)
+    ctx.session.pop('provisional_reason', None)
+    ctx.session['result_can_continue'] = can_continue
+    if reason:
+        ctx.session['provisional_result'] = True
+        ctx.session['provisional_reason'] = reason
+    return ctx.make_guess(answers)
+
+
+def _is_low_evidence(ctx, answers, confidence, history):
+    if sum(value != 0 for value in answers.values()) < 4:
+        return True
+    # The forced hard-limit decision is not in itself evidence of a match.
+    threshold = ctx.engine.config.get('guess_threshold', ctx.guess_threshold)
+    if ctx.session.get('continued'):
+        threshold = ctx.session.get('continue_thr', min(threshold + 0.20, 0.95))
+    assessment = ctx.stopping_assessment(
+        confidence,
+        count=len(answers),
+        confidence_history=history,
+        guess_threshold=threshold,
+        hard_max_questions=ctx.hard_max_questions + 1,
+        idk_streak=0,
+    )
+    return not assessment['should_guess']
+
+
 def resume(ctx):
     limited = ctx.rate_limit('api_resume', 60)
     if limited:
@@ -390,6 +429,31 @@ def resume(ctx):
         validated_pairs.append((question_id, answer))
         seen_question_ids.add(question_id)
 
+    if data.get('continuation_pending') is True and validated_pairs:
+        # A reload may occur after the reject action committed, before its
+        # response reached the browser. Reuse the same SID's matching state.
+        stored_answers = ctx.session.get('answers', {})
+        stored_asked = ctx.session.get('asked', [])
+        count = len(validated_pairs)
+        same_transcript = (
+            stored_answers == {str(q): value for q, value in validated_pairs}
+            and stored_asked[:count] == [q for q, _ in validated_pairs]
+            and set(exclude_ids).issubset(ctx.session.get('exclude_ids', []))
+        )
+        if same_transcript:
+            if not ctx.session.get('completed') and len(stored_asked) == count + 1:
+                stored = ctx.session.get(_SHOWN_QUESTIONS_KEY, {}).get(str(stored_asked[-1]))
+                if isinstance(stored, dict) and stored.get('continued') is True:
+                    return ctx.jsonify(stored)
+            if ctx.session.get('completed') and ctx.session.get('feedback_status') not in (
+                'done',
+                'pending_correction',
+            ):
+                replay = ctx.session.get(_ANSWER_REPLAY_KEY)
+                payload = replay.get('response') if isinstance(replay, dict) else None
+                if isinstance(payload, dict) and payload.get('action') == 'guess':
+                    return ctx.jsonify(payload)
+
     if not validated_pairs:
         first_question_id = ctx.best_question(ctx.engine, {}, [], exclude_ids=exclude_ids)
         if first_question_id is None:
@@ -410,6 +474,11 @@ def resume(ctx):
     ctx.session['idk_recovery_count'] = 0
     ctx.session['confidence_history'] = []
     ctx.session['exclude_ids'] = exclude_ids
+    if data.get('continued') is True and validated_pairs:
+        ctx.session['continued'] = True
+        floor = data.get('overtime_floor')
+        if type(floor) is int and 0 <= floor <= len(validated_pairs):
+            ctx.session['overtime_floor'] = floor
     if not ctx.learning_disabled():
         ctx.record_gameplay_event('resume_started', source='resume', outcome='success', answered_count=len(pairs))
     ctx.session['client_resumed'] = bool(pairs)
@@ -430,6 +499,15 @@ def resume(ctx):
         _record_question_shown(ctx, question_id, q_text)
         return _question_response(ctx, question_payload(ctx.engine, question_id, q_text, 0, ctx.soft_max_questions))
 
+    if len(answers) >= ctx.hard_max_questions:
+        confidence = ctx.confidence_snapshot(ctx.engine, answers)
+        low_evidence = _is_low_evidence(ctx, answers, confidence, [])
+        return _finish_guess(ctx, answers, reason='low_confidence' if low_evidence else None, can_continue=False)
+
+    if len(answers) >= ctx.soft_max_questions and not ctx.session.get('continued'):
+        confidence = ctx.confidence_snapshot(ctx.engine, answers)
+        low_evidence = _is_low_evidence(ctx, answers, confidence, [])
+        return _finish_guess(ctx, answers, reason='low_confidence' if low_evidence else None)
     next_q = ctx.best_question(
         ctx.engine,
         answers,
@@ -438,7 +516,7 @@ def resume(ctx):
         exclude_ids=ctx.session.get('exclude_ids', []),
     )
     if next_q is None:
-        return ctx.make_guess(answers)
+        return _finish_guess(ctx, answers, reason='question_pool_exhausted', can_continue=False)
     asked.append(next_q)
     ctx.session['asked'] = asked
     _, q_text = _question_text(ctx, next_q)
@@ -461,35 +539,134 @@ def continue_game(ctx):
         return started_error
     answers = ctx.session.get('answers', {})
     asked = ctx.session.get('asked', [])
-    next_q = ctx.best_question(ctx.engine, answers, asked, idk_streak=0, exclude_ids=ctx.session.get('exclude_ids', []))
+    if len(answers) >= ctx.hard_max_questions:
+        return ctx.jsonify({'status': 'no_question'})
+    data = ctx.request.get_json(silent=True) or {}
+    reject_current = data.get('reject_current') is True
+    exclude_ids = list(ctx.session.get('exclude_ids', []))
+    pending_q = asked[-1] if asked and str(asked[-1]) not in answers else None
+    signature = None
+    wrong_ids = set()
+    if reject_current:
+        raw = data.get('compound_ids', [])
+        main = data.get('fetish_id')
+        count = data.get('answered_count')
+        if (
+            type(main) is not int
+            or type(count) is not int
+            or not isinstance(raw, list)
+            or any(type(value) is not int for value in raw)
+            or len(raw) > 2
+        ):
+            return ctx.jsonify({'status': 'error', 'message': '現在の診断結果を指定してください'}), 400
+        signature = {'fetish_id': main, 'compound_ids': sorted(set(raw)), 'count': count}
+        replay = ctx.session.get(_REJECT_CONTINUE_KEY)
+        if pending_q is not None and count == len(answers) and not ctx.session.get('completed') and replay == signature:
+            stored = ctx.session.get(_SHOWN_QUESTIONS_KEY, {}).get(str(pending_q))
+            if isinstance(stored, dict):
+                return ctx.jsonify(stored)
+        if not ctx.session.get('completed') or len(answers) != count:
+            return ctx.jsonify({'status': 'error', 'message': '現在の診断結果と一致しません'}), 409
+        if ctx.session.get('result_can_continue') is False or ctx.session.get('feedback_status') in (
+            'pending_correction',
+            'done',
+        ):
+            return ctx.jsonify({'status': 'error', 'message': 'この診断は延長できません'}), 409
+        active_main, active_compound = _active_guess_ids(ctx)
+        if main != active_main or set(raw) != active_compound:
+            return ctx.jsonify({'status': 'error', 'message': '現在の診断結果と一致しません'}), 409
+        wrong_ids = {main} | active_compound
+        exclude_ids = sorted(set(exclude_ids) | wrong_ids)
+        if len(exclude_ids) > MAX_EXCLUDE_IDS or not any(item['id'] not in exclude_ids for item in ctx.engine.fetishes):
+            return ctx.jsonify({'status': 'no_question'})
+    elif pending_q is not None and not ctx.session.get('completed'):
+        # A lost continue response must not skip the already-shown question.
+        stored = ctx.session.get(_SHOWN_QUESTIONS_KEY, {}).get(str(pending_q))
+        if isinstance(stored, dict):
+            return ctx.jsonify(stored)
+    next_q = ctx.best_question(ctx.engine, answers, asked, idk_streak=0, exclude_ids=exclude_ids)
     if next_q is None:
         return ctx.jsonify({'status': 'no_question'})
+
+    # Learn the explicitly rejected result from this attempt's answers only.
+    # ServerSession serializes requests for the same SID through commit, so
+    # concurrent/retried rejects replay the next question, not this batch.
+    negative_count = 0
+    if reject_current and not _learning_skipped(ctx):
+        try:
+            with getattr(ctx.engine, 'feedback_batch', nullcontext)():
+                for db_id in sorted(wrong_ids):
+                    idx = ctx.engine.index_of(db_id)
+                    if idx is None:
+                        continue
+                    ctx.engine.log_wrong(db_id)
+                    ctx.learn_negative(
+                        ctx.engine,
+                        answers,
+                        idx,
+                        strength_factor=ctx.negative_feedback_factor(ctx.engine, idx),
+                    )
+                    negative_count += 1
+                if negative_count:
+                    ctx.record_guess_quality_feedback(False)
+        except Exception:
+            ctx.logger.exception('continue_game() 初回誤答学習エラー')
+            return ctx.jsonify({'status': 'error', 'message': '延長戦を準備できませんでした'}), 503
+        if negative_count:
+            _record_question_feedback_learning(ctx, answers, 'negative', negative_count)
+
     _clear_active_guess(ctx)
+    ctx.session.pop(_ANSWER_REPLAY_KEY, None)
+    ctx.session.pop(_REJECT_CONTINUE_KEY, None)
     ctx.session['completed'] = False
     ctx.session.pop('provisional_result', None)
+    ctx.session.pop('provisional_reason', None)
+    ctx.session.pop('result_can_continue', None)
+    ctx.session['exclude_ids'] = exclude_ids
     top2 = ctx.top_guess(ctx.engine, answers, n=2)
     top_p = top2[0][1] if top2 else 0.0
     ctx.session['continue_thr'] = min(top_p + 0.20, 0.95)
     ctx.session['continued'] = True
     ctx.session['confidence_history'] = []
+    if reject_current:
+        ctx.session[_REJECT_CONTINUE_KEY] = signature
+        # Previously presented answers are already part of the learner's
+        # wrong-result observation. Undo must not rewrite that transcript.
+        ctx.session['overtime_floor'] = len(answers)
+        # Let the new line of questioning start with a fresh IDK recovery.
+        ctx.session['idk_streak'] = 0
+        ctx.session['idk_recovery_count'] = 0
     if not ctx.learning_disabled():
         ctx.record_gameplay_event('continue_started', source='result', outcome='success', answered_count=len(answers))
     asked.append(next_q)
     ctx.session['asked'] = asked
     _, q_text = _question_text(ctx, next_q)
     _record_question_shown(ctx, next_q, q_text)
-    return _question_response(ctx, question_payload(ctx.engine, next_q, q_text, len(asked) - 1, ctx.hard_max_questions))
+    payload = question_payload(
+        ctx.engine,
+        next_q,
+        q_text,
+        len(answers),
+        ctx.hard_max_questions,
+        hint='むむ、読み違えたか。次こそ当てたいな！' if reject_current else None,
+    )
+    payload['exclude_ids'] = exclude_ids
+    payload['continued'] = True
+    if reject_current:
+        payload['wrong_feedback_recorded'] = bool(negative_count)
+    return _question_response(ctx, payload)
 
 
 def back(ctx):
     started_error = _require_started(ctx)
     if started_error:
         return started_error
-    _clear_active_guess(ctx)
     asked = ctx.session.get('asked', [])
     answers = ctx.session.get('answers', {})
-    if len(asked) < 2:
+    floor = int(ctx.session.get('overtime_floor', 0) or 0)
+    if len(asked) < 2 or (floor and len(answers) <= floor):
         return ctx.jsonify({'status': 'no_history'})
+    _clear_active_guess(ctx)
     asked.pop()
     previous_q = asked[-1]
     removed_answer = answers.pop(str(previous_q), None)
@@ -501,6 +678,8 @@ def back(ctx):
         ctx.session['confidence_history'] = ctx.session.get('confidence_history', [])[:-1]
     ctx.session.pop('last_stopping_assessment', None)
     ctx.session.pop(_ANSWER_REPLAY_KEY, None)
+    ctx.session.pop(_REJECT_CONTINUE_KEY, None)
+    ctx.session['completed'] = False
     # Unknown-answer recovery must reflect the answers still present after
     # undo rather than starting a new streak on the next submission.
     idk_streak = 0
@@ -511,6 +690,8 @@ def back(ctx):
     ctx.session['idk_streak'] = idk_streak
     ctx.session['idk_recovery_count'] = 0
     ctx.session.pop('provisional_result', None)
+    ctx.session.pop('provisional_reason', None)
+    ctx.session.pop('result_can_continue', None)
     count = max(0, len(asked) - 1)
     stored = ctx.session.get(_SHOWN_QUESTIONS_KEY, {}).get(str(previous_q))
     if isinstance(stored, dict):
@@ -526,6 +707,9 @@ def back(ctx):
             question_id=previous_q,
             answered_count=len(answers),
         )
+    if floor:
+        payload['overtime_floor'] = floor
+        payload['back_allowed'] = len(answers) > floor
     return ctx.jsonify(payload)
 
 
@@ -609,7 +793,10 @@ def answer(ctx):
     asked = ctx.session.get('asked', [])
     if not asked or asked[-1] != question_id or str(question_id) in answers:
         return ctx.jsonify({'status': 'error', 'message': '現在の質問IDと一致しません'}), 409
+    if ctx.session.get('completed') or len(answers) >= ctx.hard_max_questions:
+        return ctx.jsonify({'status': 'error', 'message': 'この診断は終了しています'}), 409
     _clear_active_guess(ctx)
+    ctx.session.pop(_REJECT_CONTINUE_KEY, None)
     answers[str(question_id)] = answer_value
     ctx.session['answers'] = answers
     _record_question_answered(ctx, question_id, answer_value)
@@ -647,8 +834,9 @@ def answer(ctx):
         )
         ctx.session['last_stopping_assessment'] = stopping
         extend_low_confidence = ctx.should_extend_low_confidence(count, top_p, second_p, guess_threshold)
+        first_limit = not ctx.session.get('continued') and count >= ctx.soft_max_questions
         recovery_count = int(ctx.session.get('idk_recovery_count', 0) or 0)
-        if idk_streak >= 4 and recovery_count < 2 and count < ctx.hard_max_questions:
+        if idk_streak >= 4 and recovery_count < 2 and count < ctx.hard_max_questions and not first_limit:
             recovery = ctx.select_idk_recovery_question(answers, asked, exclude_ids=ctx.session.get('exclude_ids', []))
             recovery_q = recovery.get('question_id') if isinstance(recovery, dict) else recovery
             if recovery_q is not None:
@@ -667,28 +855,22 @@ def answer(ctx):
                         count,
                         ctx.question_total_for_count(count),
                         hint=(
-                            '別軸の未回答質問がないため、残る質問から確認します'
+                            '少し切り口を変えよう。答えにくければ、無理に決めなくても大丈夫。'
                             if recovery_fallback
-                            else '答えやすい別の軸から、もう少しだけ確認します'
+                            else 'ふむ、答えやすい別の軸から探ってみよう。'
                         ),
-                        progress_message=(
-                            '別軸候補を使い切ったため、通常選択へ戻りました'
-                            if recovery_fallback
-                            else 'まだ読み切れないため、具体的な質問に切り替えました'
-                        ),
+                        progress_message='わからない、も大事な手がかりだよ。',
                         contradictions=ctx.engine.detect_contradictions(answers),
                         recovery_fallback=recovery_fallback,
                     ),
                 )
                 return replayable(response)
 
-        should_guess = stopping['should_guess']
+        should_guess = stopping['should_guess'] or first_limit
         if should_guess:
-            if idk_streak >= 4:
-                ctx.session['provisional_result'] = True
             diversify_count = int(ctx.session.get('low_exposure_axis_probe_count', 0) or 0)
             next_q = None
-            if idk_streak < 4 and diversify_count < 2:
+            if idk_streak < 4 and diversify_count < 2 and not first_limit:
                 next_q = ctx.select_low_exposure_axis_question(
                     answers,
                     asked,
@@ -698,7 +880,16 @@ def answer(ctx):
                     exclude_ids=ctx.session.get('exclude_ids', []),
                 )
             if next_q is None:
-                return replayable(ctx.make_guess(answers))
+                reason = None
+                if idk_streak >= 4 or sum(value != 0 for value in answers.values()) < 4:
+                    reason = 'insufficient_information'
+                elif first_limit and not stopping['should_guess']:
+                    reason = 'low_confidence'
+                elif count >= ctx.hard_max_questions and _is_low_evidence(ctx, answers, confidence, confidence_history):
+                    reason = 'low_confidence'
+                return replayable(
+                    _finish_guess(ctx, answers, reason=reason, can_continue=count < ctx.hard_max_questions)
+                )
             asked.append(next_q)
             ctx.session['asked'] = asked
             ctx.session['low_exposure_axis_probe_count'] = diversify_count + 1
@@ -713,8 +904,8 @@ def answer(ctx):
                     question_text,
                     count,
                     ctx.question_total_for_count(count),
-                    hint='候補の質感をもう少し確認します',
-                    progress_message='AIが別の軸も観測しています',
+                    hint='おっと、別の好みも隠れているかも。最後に少しだけ確かめよう。',
+                    progress_message='違う切り口から、もう一度探ってみるね。',
                     contradictions=contradictions,
                 ),
             )
@@ -728,7 +919,7 @@ def answer(ctx):
             exclude_ids=ctx.session.get('exclude_ids', []),
         )
         if next_q is None:
-            return replayable(ctx.make_guess(answers))
+            return replayable(_finish_guess(ctx, answers, reason='question_pool_exhausted', can_continue=False))
 
         asked.append(next_q)
         ctx.session['asked'] = asked
@@ -737,8 +928,23 @@ def answer(ctx):
         hint = '答えが見えてきました…もう少しです' if top_p >= focus_threshold else None
         progress_message = ctx.progress_message(count, top_p, second_p, focus_thr=focus_threshold)
         if extend_low_confidence:
-            hint = '候補が接戦です。もう少し絞り込みます'
-            progress_message = progress_message or 'AIが少し迷っています'
+            remaining = ctx.hard_max_questions - count
+            # A close call can last up to ten turns. Keep the prompts about
+            # the actual stage rather than promise an imminent conclusion.
+            hint = (
+                '候補がまだ近いね。あと最大10問で、もう少し絞り込みたいな。'
+                if count == ctx.soft_max_questions
+                else (
+                    'これが最後の質問。今の手がかりをまとめるね。'
+                    if remaining == 1
+                    else [
+                        'ふむ、候補がまだ近いね。もう一つの切り口から探ろう。',
+                        'どっちに傾くかな？ 直感で答えてみて。',
+                        'あと少し、自分の好みに近い方を選んでね。',
+                    ][count % 3]
+                )
+            )
+            progress_message = f'あと最大{remaining}問。'
             ctx.session['low_confidence_extended'] = True
 
         _, question_text = _question_text(ctx, next_q)
@@ -1274,6 +1480,7 @@ def create_share_link(ctx):
                 'title': share.result_title(probability),
                 'rank': share.result_rarity(probability),
                 'verified': True,
+                'provisional': result.get('provisional') is True,
             },
             environ=ctx.environ,
         )

@@ -14,23 +14,21 @@ def _probability_value(prob):
 
 
 def result_title(prob):
-    return 'あなたの『癖』は……'
+    return '魔人の推理結果'
 
 
 def result_rarity(prob):
     return 'AI観測ログ'
 
 
-def result_share_text(name, prob):
-    lines = [
-        'あなたの『癖』は……',
-        '',
-        f'『{name or "???"}』',
-    ]
-    if prob:
-        lines.extend(['', f'候補スコア {prob} / 100'])
-        lines.extend(['回答傾向と最近の表示回数を順位づけに反映した値です。正解の確率ではありません。'])
-    lines.extend(['', '次はあなたの番です……'])
+def result_share_text(name, prob, provisional=False, visitor=False):
+    opening = '魔人の推理結果' if visitor else '私の推理結果'
+    if provisional:
+        opening += '（暫定）'
+    lines = [f'{opening}：『{name or "???"}』']
+    if prob is not None and str(prob) != '':
+        lines.extend([f'候補スコア {prob} / 100（正解の確率ではありません。）'])
+    lines.extend(['あなたなら、何を見抜かれる？'])
     return '\n'.join(lines)
 
 

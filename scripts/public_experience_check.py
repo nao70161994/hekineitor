@@ -89,7 +89,7 @@ def build_report(base_url: str, expected_host: str, *, fetcher=_fetch) -> dict:
     home = body.decode('utf-8')
     for marker in (
         'あなたの「好き」、見抜けるかも',
-        '20〜30問・約3〜5分',
+        '最初の推理まで最大20問・延長戦は合計30問まで',
         'href="/privacy"',
         '/static/performance.js',
     ):

@@ -79,6 +79,35 @@ class TestEnginePersistenceHelpers(unittest.TestCase):
 
         self.assertEqual(matrix, {'yes': [[1.0]], 'total': [[2.0]]})
 
+    def test_retired_question_does_not_reinitialize_existing_file_or_db_rows(self):
+        from engine.db_matrix import matrix_from_rows
+
+        with open(os.path.join(os.path.dirname(__file__), '..', 'data', 'questions.json'), encoding='utf-8') as f:
+            questions = json.load(f)
+        self.assertEqual(len(questions), 153)
+        self.assertTrue(questions[74]['retired'])
+        fetishes = [{'id': 123}, {'id': 1}]
+        matrix = {'yes': [[2.0] * 153, [2.0] * 153], 'total': [[4.0] * 153, [4.0] * 153]}
+        matrix['yes'][0][74] = 17.0
+        matrix['total'][0][74] = 31.0
+        matrix['yes'][1][75] = 12.0
+        matrix['total'][1][75] = 28.0
+        rows = [
+            (fetish['id'], q['id'], matrix['yes'][idx][q['id']], matrix['total'][idx][q['id']])
+            for idx, fetish in enumerate(fetishes)
+            for q in questions
+        ]
+        self.assertEqual(matrix_from_rows(fetishes, questions, reversed(rows)), matrix)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'matrix.json')
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(matrix, f)
+            loaded = engine_persistence.load_matrix_file(
+                path, fetishes, questions, init_matrix=lambda: self.fail('matrix reset')
+            )
+            self.assertEqual(loaded, matrix)
+            self.assertFalse(os.path.exists(path + '.bak'))
+
     def test_load_matrix_file_backs_up_invalid_shape_and_reinitializes(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'matrix.json')

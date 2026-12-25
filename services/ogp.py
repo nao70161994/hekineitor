@@ -148,25 +148,25 @@ def _ascii_name_fallback(name):
     return _NAME_FALLBACKS.get(name, 'Heki Result')
 
 
-def _ogp_texts(name, prob, cjk_supported=True):
+def _ogp_texts(name, prob, cjk_supported=True, provisional=False):
     prob = '' if prob is None else str(prob)
     if cjk_supported:
         return {
-            'label': 'あなたの『癖』は……',
+            'label': '魔人の推理（暫定）' if provisional else '魔人の推理結果',
             'name': name or '???',
             'prob': f'候補スコア {prob}/100' if prob else '',
             'title': '',
-            'side': '次はあなたの番です……',
+            'side': 'あなたなら、何を見抜かれる？',
             'mark': 'AI',
             'mark_sub': '観測ログ',
             'tagline': '',
         }
     return {
-        'label': 'Your observed pattern is...',
+        'label': 'Provisional result' if provisional else 'The genie guessed...',
         'name': _ascii_name_fallback(name),
         'prob': f'Candidate score {prob}/100' if prob else '',
         'title': '',
-        'side': 'Next observation: you.',
+        'side': 'What would the genie guess for you?',
         'mark': 'AI',
         'mark_sub': 'LOG',
         'tagline': '',
@@ -206,7 +206,7 @@ def _fit_ogp_name(draw, lines, initial_size):
     return font, heights, total_height
 
 
-def generate_png(name, prob):
+def generate_png(name, prob, provisional=False):
     from PIL import Image, ImageDraw
 
     accent = (233, 76, 96)
@@ -239,7 +239,7 @@ def generate_png(name, prob):
     small_font = _load_ogp_font(18)
 
     cjk_supported = _font_supports_text(name_font, '眼鏡') and _font_supports_text(label_font, 'へきネイター')
-    texts = _ogp_texts(name, prob, cjk_supported=cjk_supported)
+    texts = _ogp_texts(name, prob, cjk_supported=cjk_supported, provisional=provisional)
 
     _center_text(draw, 600, 116, texts['label'], label_font, (214, 224, 239))
     lines = _split_ogp_name(texts['name'])
@@ -270,9 +270,9 @@ def generate_png(name, prob):
     return buf.getvalue()
 
 
-def generate_png_safe(name, prob):
+def generate_png_safe(name, prob, provisional=False):
     try:
-        return generate_png(name, prob)
+        return generate_png(name, prob, provisional=True) if provisional else generate_png(name, prob)
     except Exception:
         return None
 
@@ -312,12 +312,12 @@ def render_svg(name, prob):
   <rect x="120" y="72" width="960" height="486" rx="30" fill="none" stroke="#5f2536" stroke-width="3"/>
   <rect x="142" y="94" width="916" height="442" rx="24" fill="none" stroke="#21314a" stroke-width="1"/>
   <line x1="210" y1="470" x2="990" y2="470" stroke="#5f2536" stroke-width="2"/>
-  <text x="600" y="120" text-anchor="middle" font-family="sans-serif" font-size="42" fill="#d6e0ef">あなたの『癖』は……</text>
+  <text x="600" y="120" text-anchor="middle" font-family="sans-serif" font-size="42" fill="#d6e0ef">魔人の推理結果</text>
   <text x="603" y="{y1 + 3}" text-anchor="middle" font-family="sans-serif" font-size="{fs_name}" font-weight="bold" fill="#2a0c16">{line1}</text>
   <text x="600" y="{y1}" text-anchor="middle" font-family="sans-serif" font-size="{fs_name}" font-weight="bold" fill="#fff8f2">{line1}</text>
   {'<text x="603" y="' + str(y2 + 3) + '" text-anchor="middle" font-family="sans-serif" font-size="' + str(fs_name) + '" font-weight="bold" fill="#2a0c16">' + line2 + '</text><text x="600" y="' + str(y2) + '" text-anchor="middle" font-family="sans-serif" font-size="' + str(fs_name) + '" font-weight="bold" fill="#fff8f2">' + line2 + '</text>' if line2 else ''}
   {'<rect x="' + str(score_badge_x) + '" y="' + str((y2 if line2 else y1) + 44) + '" width="' + str(score_badge_width) + '" height="56" rx="18" fill="#24141c" stroke="#e94c60" stroke-width="2"/><text x="600" y="' + str((y2 if line2 else y1) + 84) + '" text-anchor="middle" font-family="sans-serif" font-size="38" fill="#f5a623">' + score_label + '</text>' if prob else ''}
-  <text x="600" y="525" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#becadc">次はあなたの番です……</text>
+  <text x="600" y="525" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#becadc">あなたなら、何を見抜かれる？</text>
   <text x="600" y="570" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#5c6a80">hekineitor.onrender.com</text>
 </svg>'''
     return svg

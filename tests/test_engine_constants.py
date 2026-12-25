@@ -90,6 +90,14 @@ class TestQuestionCategoryMetadata(unittest.TestCase):
         self.assertGreaterEqual(counts['world'], 10)
         self.assertGreaterEqual(counts['aesthetic'], 10)
 
+    def test_question_copy_keeps_stable_ids_and_retired_wording(self):
+        path = os.path.join(os.path.dirname(__file__), '..', 'data', 'questions.json')
+        with open(path, encoding='utf-8') as file_obj:
+            questions = json.load(file_obj)
+        self.assertEqual([question['id'] for question in questions], list(range(153)))
+        self.assertEqual([question['id'] for question in questions if question.get('retired')], [74])
+        self.assertEqual(questions[74]['text'], '決められるより決めてもらう方が楽？')
+
     def test_revised_indirect_questions_are_distinct_and_balanced(self):
         path = os.path.join(os.path.dirname(__file__), '..', 'data', 'questions.json')
         with open(path, encoding='utf-8') as file_obj:
