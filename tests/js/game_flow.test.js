@@ -78,6 +78,33 @@ describe('HekiGameFlow', () => {
     expect(yes.disabled).toBe(false);
   });
 
+
+  it('unlocks a new diagnosis after an earlier answer could not be reconciled', async () => {
+    window.HekiGameFlow.showQuestion({question_id: 1, question: 'Q1', count: 1});
+    window.apiFetch.mockRejectedValue(new Error('network'));
+    await window.HekiGameFlow.sendAnswer(1);
+    expect(document.querySelector('[data-answer="1"]').disabled).toBe(true);
+    window.apiFetch.mockResolvedValueOnce({question_id: 10, question: 'New Q1', count: 0});
+    await window.HekiGameFlow.startGame();
+    expect(document.querySelector('[data-answer="1"]').disabled).toBe(false);
+    window.apiFetch.mockResolvedValueOnce({action: 'question', question_id: 11, question: 'New Q2', count: 1});
+    await window.HekiGameFlow.sendAnswer(1);
+    expect(document.getElementById('question-text').textContent).toBe('New Q2');
+    expect(window.apiFetch.mock.calls.at(-1)[1].question_id).toBe(10);
+  });
+
+  it('does not let the Back shortcut mutate a diagnosis before its last answer is reconciled', async () => {
+    window.HekiGameFlow.showQuestion({question_id: 1, question: 'Q1', count: 1});
+    window.apiFetch.mockRejectedValue(new Error('network'));
+    await window.HekiGameFlow.sendAnswer(1);
+    expect(document.getElementById('btn-back').disabled).toBe(true);
+    await window.HekiGameFlow.goBack();
+    expect(window.apiFetch).toHaveBeenCalledTimes(2);
+    window.apiFetch.mockResolvedValueOnce({action: 'question', question_id: 2, question: 'Q2', count: 2});
+    await window.HekiGameFlow.retryPendingAnswer();
+    expect(document.getElementById('btn-back').disabled).toBe(false);
+  });
+
   it.each([
     ['a definitive HTTP failure', Object.assign(new Error('bad request'), {status: 400})],
     ['a wrapped session expiry', new Error('session_expired')],

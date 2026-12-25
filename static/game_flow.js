@@ -15,6 +15,8 @@ function resetAnswerPending(failed = false) {
     button.classList.remove('answer-selected');
     button.setAttribute('aria-pressed', 'false');
   });
+  const back = document.getElementById('btn-back');
+  if (back) back.disabled = false;
   const status = document.getElementById('answer-status');
   document.getElementById('answer-reconcile')?.classList.add('hidden');
   if (status) status.textContent = failed ? '送信できませんでした。回答を選び直してください。' : '';
@@ -42,6 +44,17 @@ function setAnswerPending(answer) {
   pendingAnswerTimer = setTimeout(() => {
     if (status) status.textContent = 'まだ考えています。もう少しお待ちください…';
   }, 1000);
+}
+
+// A new or resumed server session cannot reconcile an answer from the old session.
+function beginAnswerSession() {
+  pendingAnswerRequest = null;
+  currentQuestionId = null;
+  answeredCount = 0;
+  resultShown = false;
+  dropoffSent = false;
+  resetAnswerPending();
+  setAnswerButtons(false);
 }
 
 function startExcluding() {
@@ -76,9 +89,7 @@ async function startGame(excludeIds) {
   try {
     const data = await apiFetch('/api/start', body, 45000);
     _clearDraft();
-    answeredCount = 0;
-    resultShown = false;
-    dropoffSent = false;
+    beginAnswerSession();
     document.getElementById('resume-banner')?.classList.add('hidden');
     if (excludeIds && excludeIds.length) {
       showToast(`${excludeIds.length}件の性癖を除外して診断します`, '#1a4a8a', 3000);
@@ -141,7 +152,7 @@ function showQuestion(data, previousAnswer = null) {
 }
 
 async function goBack() {
-  if (_fetching) return;
+  if (_fetching || pendingAnswerRequest) return;
   setFetching(true);
   const backBtn = document.getElementById('btn-back');
   if (backBtn) backBtn.disabled = true;
@@ -171,7 +182,9 @@ function lockAnswerForReconcile() {
   clearTimeout(pendingAnswerTimer);
   pendingAnswerTimer = null;
   const status = document.getElementById('answer-status');
-  if (status) status.textContent = '回答済みか確認できません。再送せず、同じ回答IDで状態を確認してください。';
+  if (status) status.textContent = '回答済みか確認できません。「送信状況を確認」を押してください。';
+  const back = document.getElementById('btn-back');
+  if (back) back.disabled = true;
   document.getElementById('answer-reconcile')?.classList.remove('hidden');
   setGenieState('idle');
   setAnswerButtons(true);
@@ -207,7 +220,7 @@ async function submitPendingAnswer(maxAttempts) {
       }
       const status = document.getElementById('answer-status');
       if (attempt + 1 < maxAttempts) {
-        if (status) status.textContent = '応答を確認できません。同じ回答IDで状態を照会しています…';
+        if (status) status.textContent = '送信状況を確認しています。もう一度押さずにお待ちください…';
         window.trackGameplayEvent?.('answer_retried', {
           source: 'question',
           outcome: 'failure',
@@ -343,6 +356,7 @@ async function continueGame() {
 
 
   return {
+    beginAnswerSession,
     startExcluding,
     retryPendingAnswer,
     startGame,

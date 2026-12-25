@@ -50,6 +50,26 @@ describe('HekiShare', () => {
     expect(window.open.mock.calls[0][0]).toContain('twitter.com/intent/tweet');
   });
 
+  it('does not count a normal noopener null handle as a failed X share or reopen the dialog', () => {
+    window.open.mockReturnValue(null);
+    window.openModal = vi.fn();
+    window.HekiShare.openXShare();
+    expect(window.openModal).not.toHaveBeenCalled();
+    const event = fetch.mock.calls
+      .filter(([url]) => url === '/api/share_event')
+      .map(([, options]) => JSON.parse(options.body))
+      .find(row => row.event_name === 'x_share_click');
+    expect(event.success).toBeNull();
+    delete window.openModal;
+  });
+
+  it('preserves a numeric zero score in the fallback payload', () => {
+    window._guessData = {probability: 0, fetish_desc: ''};
+    const payload = window.HekiShare.sharePayloadImmediate();
+    expect(new URL(payload.url).searchParams.get('p')).toBe('0');
+    expect(payload.text).toContain('0 / 100');
+  });
+
   it('labels the shared value as a candidate score rather than a percentage', () => {
     const text = window.HekiShare.buildShareText('結果', 82);
     expect(text).toContain('候補スコア 82 / 100');

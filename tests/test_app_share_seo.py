@@ -91,7 +91,7 @@ class TestShareAndSEO(APITestCase):
                 self.assertIn(f'候補スコア {guess["probability"]:g} / 100', body)
                 self.assertNotIn('不正な差し替え文字列', body)
                 self.assertIn(f'/r/{data["share_id"]}', body)
-                self.assertIn('/ogp.png?f=', body)
+                self.assertIn(f'/r/{data["share_id"]}/ogp.png', body)
 
     def test_legacy_four_character_share_link_still_resolves(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -165,6 +165,36 @@ class TestShareAndSEO(APITestCase):
             app.config.pop('ENFORCE_RATE_LIMIT', None)
             app.config.pop('RATE_LIMIT_OVERRIDES', None)
             app_module._RATE_LIMIT_BUCKETS.clear()
+
+    def test_unknown_ogp_names_are_json_404_not_500(self):
+        for route in ('/ogp.png', '/ogp'):
+            res = self.client.get(route, query_string={'f': 'unregistered-monitor-name'})
+            self.assertEqual(res.status_code, 404)
+            self.assertEqual(res.get_json()['status'], 'error')
+
+    def test_render_failures_are_retryable_and_not_cached_as_valid_png(self):
+        with patch('services.ogp.generate_png', side_effect=RuntimeError('synthetic failure')):
+            res = self.client.get('/ogp.png')
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.headers.get('Cache-Control'), 'no-store')
+        self.assertEqual(res.headers.get('Retry-After'), '60')
+
+    def test_verified_snapshot_card_survives_a_renamed_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'share_links.json')
+            fixture = {'name': 'retired-test-result', 'probability': '88', 'desc': 'snapshot'}
+            with open(path, 'w', encoding='utf-8') as fp:
+                json.dump({'Ab12Cd34': {**fixture, 'verified': True}, 'Bb12Cd34': fixture}, fp)
+            with patch.dict(os.environ, {'SHARE_LINKS_PATH': path}):
+                page = self.client.get('/r/Ab12Cd34')
+                self.assertIn('content="http://localhost/r/Ab12Cd34/ogp.png"', page.get_data(as_text=True))
+                with patch('services.ogp.generate_png', return_value=b'fixture-bytes') as render:
+                    res = self.client.get('/r/Ab12Cd34/ogp.png?f=ignored&p=1')
+                    self.assertEqual((res.status_code, res.mimetype, res.data), (200, 'image/png', b'fixture-bytes'))
+                    render.assert_called_once_with('retired-test-result', '88')
+                self.assertEqual(self.client.get('/r/Bb12Cd34/ogp.png').status_code, 404)
+                self.assertEqual(self.client.get('/r/NoSuch123/ogp.png').status_code, 404)
+                self.assertEqual(self.client.get('/ogp.png?f=retired-test-result').status_code, 404)
 
     def test_ogp_font_path_env_is_preferred(self):
         with patch.dict(os.environ, {'OGP_FONT_PATH': '/tmp/custom-ogp-font.ttf'}):

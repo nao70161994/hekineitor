@@ -169,6 +169,7 @@ window.HekiDraft = (() => {
     try {
       const excludeIds = currentExcludeIds();
       const data = await apiFetch('/api/resume', {pairs, exclude_ids: excludeIds});
+      window.HekiGameFlow?.beginAnswerSession?.();
       restoreExcludeIds(excludeIds);
       setResumeVisible(false);
       document.getElementById('resume-banner').classList.add('hidden');

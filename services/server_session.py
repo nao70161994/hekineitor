@@ -372,20 +372,18 @@ class ServerSessionInterface(SessionInterface):
                 _release_request_lock(request_lock)
                 raise
             _release_request_lock(request_lock)
-        sid = str(uuid.uuid4())
-        request_lock = _acquire_request_lock(
-            sid,
-            distributed_db=_use_db(),
-            reuse_existing=bool(app.config.get('TESTING')),
-        )
-        return ServerSession(sid=sid, is_new=True, request_lock=request_lock, use_sqlite=use_sqlite)
+        # A fresh server-generated SID has never been issued to a client. No
+        # other request can use it before the first write commits and sets the
+        # cookie. In particular, passive requests (including link previews)
+        # need neither a lock nor a database connection for a new session.
+        return ServerSession(sid=str(uuid.uuid4()), is_new=True, use_sqlite=use_sqlite)
 
     def save_session(self, app, session, response):
         try:
-            if not session.modified and not session.is_new:
+            if not session.modified or (session.is_new and not session):
                 return
-            # The SID lock spans open_session through this save, so the state can
-            # be replaced atomically without attempting to merge incompatible flows.
+            # Existing SIDs retain their request lock through this save.
+            # A new SID is issued only after its initial data has been stored.
             request_lock = getattr(session, 'request_lock', None) or {}
             session_save(
                 session.sid,

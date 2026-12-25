@@ -228,7 +228,7 @@ def fetish_detail(ctx, fetish_id):
     )
 
 
-def _render_result_share(ctx, *, name, probability, desc, share_url):
+def _render_result_share(ctx, *, name, probability, desc, share_url, image_url=None):
     base_url = ctx.public_base_url()
     body = ctx.render_template(
         'result_share.html',
@@ -236,7 +236,7 @@ def _render_result_share(ctx, *, name, probability, desc, share_url):
         probability=probability,
         desc=desc,
         display_version=ctx.display_version,
-        og_image=result_og_image_url(base_url, name, probability),
+        og_image=image_url or result_og_image_url(base_url, name, probability),
         share_url=share_url,
         share_text=ctx.result_share_text(name, probability),
         result_tagline=ctx.result_tagline(name, probability),
@@ -308,6 +308,7 @@ def result_share_by_id(ctx, share_id):
         probability=probability,
         desc=desc,
         share_url=f'{ctx.public_base_url()}/r/{share_id}',
+        image_url=f'{ctx.public_base_url()}/r/{share_id}/ogp.png' if payload.get('verified') is True else None,
     )
 
 
@@ -322,11 +323,30 @@ def ogp_png_image(ctx):
         else share.canonical_result_name(ctx.engine, requested_name)
     )
     if not name:
-        return ctx.jsonify({'status': 'error', 'message': '診断結果が見つかりません'}), 404
-    name = name[:30]
-    probability = ctx.clean_probability(ctx.request.args.get('p', ''))
-    ctx.record_share_event('ogp_png_view', result_name=name, channel='ogp', success=True)
-    body = ctx.generate_ogp_png(name, probability)
+        return {'status': 'error', 'message': '診断結果が見つかりません'}, 404
+    return _render_png(ctx, name, ctx.clean_probability(ctx.request.args.get('p', '')))
+
+
+def snapshot_ogp_png(ctx, share_id):
+    limited = ctx.rate_limit('ogp_png', 120)
+    if limited:
+        return limited
+    payload = share_links.resolve_link(share_id, environ=ctx.environ)
+    if not payload or payload.get('verified') is not True or not payload.get('name'):
+        return {'status': 'error', 'message': '診断結果が見つかりません'}, 404
+    return _render_png(ctx, payload['name'], ctx.clean_probability(payload.get('probability', '')))
+
+
+def _render_png(ctx, name, probability):
+    body = ctx.generate_ogp_png(name[:30], probability)
+    ctx.record_share_event('ogp_png_view', result_name=name[:30], channel='ogp', success=body is not None)
+    if body is None:
+        # Do not let crawlers cache a blank image for an hour after a transient render failure.
+        return (
+            {'status': 'error', 'message': '画像を生成できませんでした'},
+            503,
+            {'Cache-Control': 'no-store', 'Retry-After': '60'},
+        )
     return ctx.Response(body, mimetype='image/png', headers=ogp_cache_headers())
 
 
@@ -338,7 +358,7 @@ def ogp_svg_image(ctx):
         else share.canonical_result_name(ctx.engine, requested_name)
     )
     if not name:
-        return ctx.jsonify({'status': 'error', 'message': '診断結果が見つかりません'}), 404
+        return {'status': 'error', 'message': '診断結果が見つかりません'}, 404
     name = name[:30]
     probability = ctx.clean_probability(ctx.request.args.get('p', ''))
     ctx.record_share_event('ogp_svg_view', result_name=name, channel='ogp', success=True)
@@ -444,6 +464,10 @@ def create_blueprint(ctx_factory):
     @bp.route('/r/<share_id>')
     def result_share_by_id_route(share_id):
         return result_share_by_id(ctx_factory(), share_id)
+
+    @bp.route('/r/<share_id>/ogp.png')
+    def snapshot_ogp_png_route(share_id):
+        return snapshot_ogp_png(ctx_factory(), share_id)
 
     @bp.route('/ogp.png')
     def ogp_png_image_route():

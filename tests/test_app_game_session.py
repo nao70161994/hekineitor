@@ -802,6 +802,27 @@ class TestGameSessionFlow(APITestCase):
         self.assertEqual(res.status_code, 200)
         self.assertGreater(app_engine.get_stats().get('start_count', 0), before)
 
+    def test_continue_without_more_questions_preserves_result_and_feedback(self):
+        from app import engine as app_engine
+
+        with self.client.session_transaction() as session:
+            session['completed'] = True
+            session['last_guess_fetish_id'] = 0
+            session['last_guess_compound_ids'] = []
+            session['provisional_result'] = True
+            before = dict(session)
+
+        with patch.object(app_engine, 'best_question', return_value=None):
+            response = self.client.post('/api/continue')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()['status'], 'no_question')
+        with self.client.session_transaction() as session:
+            self.assertEqual(dict(session), before)
+
+        feedback = self.client.post('/api/confirm', json={'correct': True, 'fetish_id': 0})
+        self.assertEqual(feedback.status_code, 200)
+        self.assertEqual(feedback.get_json()['status'], 'learned')
+
     def test_continue_after_guess(self):
         self._force_guess()
         res = self.client.post('/api/continue')

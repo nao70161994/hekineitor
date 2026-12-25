@@ -17,6 +17,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install the pinned PNG decoder
+        run: python -m pip install --only-binary=:all: -c requirements.txt Pillow
+
       - name: Run read-only operations check
         run: python scripts/operations_check.py
         env:

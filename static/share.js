@@ -74,7 +74,7 @@ window.HekiShare = (() => {
 
   function shareInputs(name = diagnosedName) {
     const guessData = window._guessData || {};
-    const probability = guessData.probability || '';
+    const probability = guessData.probability ?? '';
     const desc = (guessData.fetish_desc || '').slice(0, 80);
     return {guessData, probability, desc, name: name || diagnosedName || ''};
   }
@@ -118,15 +118,21 @@ window.HekiShare = (() => {
 
   function openXShare(name = diagnosedName, trackButton = true) {
     const payload = sharePayloadImmediate(name);
-    const popup = window.open(
-      'https://twitter.com/intent/tweet?text=' + encodeURIComponent(payload.text) + '&url=' + encodeURIComponent(payload.url),
-      '_blank',
-      'noopener',
-    );
-    const success = Boolean(popup);
+    // With noopener, even a successful launch normally returns null. A click
+    // is observable; whether X opened or a post was sent is not.
+    let success = null;
+    try {
+      window.open(
+        'https://twitter.com/intent/tweet?text=' + encodeURIComponent(payload.text) + '&url=' + encodeURIComponent(payload.url),
+        '_blank',
+        'noopener',
+      );
+    } catch {
+      success = false;
+    }
     if (trackButton) trackShareEvent('share_button_click', {resultName: name, channel: 'x', success});
     trackShareEvent('x_share_click', {resultName: name, channel: 'x', success});
-    if (!success) showShareOptions(payload);
+    if (success === false) showShareOptions(payload);
   }
 
   function shareResult(name = diagnosedName) {

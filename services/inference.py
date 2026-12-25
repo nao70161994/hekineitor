@@ -36,17 +36,15 @@ def compute_guess(ctx, answers):
         return float(value or 0.0)
 
     if callable(adjusted_score_provider):
-        ranked = sorted(
-            ranked,
-            key=lambda index: (
-                -ranking_score(index),
-                raw_ranked.index(index),
-            ),
-        )
+        # Stable sort keeps the original raw rank for equal adjusted scores.
+        ranked = sorted(ranked, key=ranking_score, reverse=True)
     if exclude_ids:
-        ranked = [i for i in ranked if engine.fetishes[i]['id'] not in exclude_ids] + [
-            i for i in ranked if engine.fetishes[i]['id'] in exclude_ids
-        ]
+        eligible = [i for i in ranked if engine.fetishes[i]['id'] not in exclude_ids]
+        if eligible:
+            ranked = eligible
+        else:
+            # All-excluded retries intentionally fall back to the full catalog.
+            exclude_ids = set()
     best_i = ranked[0]
     best_scores = score_details.get(
         best_i, {'raw_probability': float(probs[best_i]), 'factor': 1.0, 'adjusted_score': float(probs[best_i])}
@@ -124,7 +122,7 @@ def compute_guess(ctx, answers):
                 }
             )
 
-    related_seen = {item['fetish_id'] for item in profile} | compound_db_ids | {best_db}
+    related_seen = {item['fetish_id'] for item in profile} | compound_db_ids | {best_db} | exclude_ids
     related = []
     for source_db_id in [best_db] + list(compound_db_ids):
         for relation in engine.get_related(source_db_id):
