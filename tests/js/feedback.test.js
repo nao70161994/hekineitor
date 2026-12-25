@@ -30,11 +30,20 @@ describe('near-miss feedback', () => {
     window.showToast = vi.fn();
     window.setGenieState = vi.fn();
     window.escapeHtml = value => String(value);
+    window._guessData = null;
     window._guessedId = 1;
     window._compoundIds = [];
     window.apiFetch = vi.fn();
     window.eval(feedbackSource);
     window.eval(teachSource);
+  });
+
+  it('never evaluates a locally replayed result against the active server session', async () => {
+    window._guessData = {_historyReplay: true};
+    document.querySelector('.confirm-item').dataset.state = 'yes';
+    await window.HekiFeedback.quickFeedback('yes');
+    await window.HekiFeedback.submitConfirm();
+    expect(window.apiFetch).not.toHaveBeenCalled();
   });
 
   it('shows only the top three candidates first and keeps the full fallback list', async () => {

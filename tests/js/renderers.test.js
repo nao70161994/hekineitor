@@ -20,6 +20,28 @@ describe('HekiRenderers screen transitions', () => {
     delete window.IntersectionObserver;
     window.eval(source);
   });
+  it('renders replayed results as read-only but restores live result controls for the next diagnosis', () => {
+    document.getElementById('result-screen').innerHTML += `
+      <div id="result-kicker"></div><div id="result-rival"></div>
+      <div id="quick-feedback"><button data-action="quick-feedback">当たってる</button></div>
+      <button data-action="toggle-detail-feedback">評価する</button>
+      <button data-action="continue-game">もっと質問</button>
+      <button data-action="share-result">共有する</button>
+      <button id="btn-quick-retry" data-action="quick-retry">当て直す</button>`;
+    const controls = ['#quick-feedback', '[data-action="toggle-detail-feedback"]', '[data-action="continue-game"]'];
+    const guess = {fetish_id: 4, fetish_name: '確認用', probability: 30, provisional: true};
+    window.HekiRenderers.renderGuess({...guess, _historyReplay: true});
+    expect(document.getElementById('result-kicker').textContent).toContain('過去の診断結果');
+    expect(document.getElementById('result-rival').textContent).not.toContain('追加質問');
+    for (const selector of controls) expect(document.querySelector(selector).classList.contains('hidden')).toBe(true);
+    expect(document.querySelector('[data-action="share-result"]').classList.contains('hidden')).toBe(false);
+    expect(document.querySelector('[data-action="quick-retry"]').classList.contains('hidden')).toBe(false);
+    window.HekiRenderers.renderGuess(guess);
+    for (const selector of controls) expect(document.querySelector(selector).classList.contains('hidden')).toBe(false);
+    expect(document.querySelector('[data-action="continue-game"]').disabled).toBe(false);
+    expect(document.querySelector('[data-action="quick-feedback"]').disabled).toBe(false);
+  });
+
   it('renders low-information results as provisional', () => {
     document.body.innerHTML += '<div id="result-kicker"></div><div id="result-badges"></div><div id="result-rival" class="hidden"></div>';
     window.HekiRenderers.renderResultDrama(
