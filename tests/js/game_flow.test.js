@@ -13,6 +13,7 @@ function questionDom() {
     <button data-action="start-excluding"></button><button data-action="quick-retry"></button>
     <div id="resume-banner"></div><div id="question-text"></div>
     <div id="question-stage-label"></div><p id="answer-guide"></p>
+    <div id="question-progress" role="progressbar"><span id="question-progress-fill"></span></div>
     <button id="btn-back"></button>
     <div id="question-screen"><div class="btn-group"><button class="btn" data-action="send-answer" data-answer="1" aria-pressed="false">はい</button></div>
     <div id="answer-status"></div>
@@ -168,6 +169,51 @@ describe('HekiGameFlow', () => {
     expect(document.getElementById("answer-guide").classList.contains("hidden")).toBe(true);
     expect(document.getElementById("question-axis-tag")).toBeNull();
     expect(document.getElementById("progress-fill")).toBeNull();
+  });
+
+  it('does not rewind progress when the twenty-question phase extends to thirty', async () => {
+    const progress = document.getElementById('question-progress');
+    const fill = document.getElementById('question-progress-fill');
+    window.HekiGameFlow.showQuestion({question_id: 19, question: 'Q20', count: 19, total: 20});
+    expect(fill.style.width).toBe('63%');
+    expect(progress.getAttribute('aria-valuemin')).toBe('0');
+    expect(progress.getAttribute('aria-valuemax')).toBe('30');
+    expect(progress.getAttribute('aria-valuenow')).toBe('19');
+    expect(progress.getAttribute('aria-valuetext')).toContain('19問回答済み');
+
+    window.apiFetch.mockResolvedValueOnce({action: 'question', question_id: 20, question: 'Q21', count: 20, total: 30});
+    await window.HekiGameFlow.sendAnswer(1);
+    expect(fill.style.width).toBe('67%');
+    expect(progress.getAttribute('aria-valuemax')).toBe('30');
+    expect(progress.getAttribute('aria-valuenow')).toBe('20');
+    expect(progress.getAttribute('aria-valuetext')).toContain('20問回答済み');
+    expect(document.getElementById('question-stage-label').textContent).toBe('質問 21');
+  });
+
+  it('marks an early result complete and starts a new question at zero progress', async () => {
+    const progress = document.getElementById('question-progress');
+    const fill = document.getElementById('question-progress-fill');
+    window.HekiRenderers.renderGuess = vi.fn(() => '結果');
+    window.HekiRenderers.trackFeaturedWorks = vi.fn();
+    window.setLastFetishName = vi.fn();
+    window.setDiagnosedName = vi.fn();
+    window.saveHistory = vi.fn();
+    window.escapeHtml = value => String(value);
+    window.safeExternalUrl = value => String(value);
+    window.HekiGameFlow.showQuestion({question_id: 11, question: 'Q12', count: 11, total: 20});
+    expect(fill.style.width).toBe('37%');
+    window.apiFetch.mockResolvedValueOnce({action: 'guess', fetish_id: 2, fetish_name: '結果', probability: 70, compound: []});
+    await window.HekiGameFlow.sendAnswer(1);
+    expect(fill.style.width).toBe('100%');
+    expect(progress.getAttribute('aria-valuenow')).toBe('30');
+    expect(progress.getAttribute('aria-valuetext')).toBe('診断完了');
+    expect(window.show).toHaveBeenLastCalledWith('result-screen');
+
+    window.apiFetch.mockResolvedValueOnce({action: 'question', question_id: 1, question: 'Q1', count: 0, total: 20});
+    await window.HekiGameFlow.startGame();
+    expect(fill.style.width).toBe('0%');
+    expect(progress.getAttribute('aria-valuenow')).toBe('0');
+    expect(progress.getAttribute('aria-valuetext')).toContain('0問回答済み');
   });
 
   it('finalizes the anonymous summary on page exit after a result is shown', () => {

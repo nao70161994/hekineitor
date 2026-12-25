@@ -132,26 +132,40 @@ window.HekiShare = (() => {
     }
     if (trackButton) trackShareEvent('share_button_click', {resultName: name, channel: 'x', success});
     trackShareEvent('x_share_click', {resultName: name, channel: 'x', success});
-    if (success === false) showShareOptions(payload);
+    if (success === false) showShareOptions(payload, 'x-failure');
   }
 
   function shareResult(name = diagnosedName) {
     const payload = sharePayloadImmediate(name);
     trackShareEvent('share_button_click', {resultName: name, channel: 'button', success: true});
-    if (navigator.share) {
-      navigator.share({title: `あなたの『癖』は…… 『${name || '???'}』`, text: payload.text, url: payload.url})
-        .then(() => trackShareEvent('web_share_success', {resultName: name, channel: 'web_share', success: true}))
-        .catch(error => {
-          if (error?.name === 'AbortError') return;
-          trackShareEvent('web_share_failure', {resultName: name, channel: 'web_share', success: false});
-          showShareOptions(payload);
-        });
+    if (typeof navigator.share === 'function') {
+      const onFailure = error => {
+        // Cancellation is a valid user decision, not an error or consent to
+        // open a second dialog.
+        if (error?.name === 'AbortError') return;
+        trackShareEvent('web_share_failure', {resultName: name, channel: 'web_share', success: false});
+        showShareOptions(payload, 'native-failure');
+      };
+      try {
+        Promise.resolve(navigator.share({title: `あなたの『癖』は…… 『${name || '???'}』`, text: payload.text, url: payload.url}))
+          .then(() => trackShareEvent('web_share_success', {resultName: name, channel: 'web_share', success: true}))
+          .catch(onFailure);
+      } catch (error) {
+        onFailure(error);
+      }
       return;
     }
     showShareOptions(payload);
   }
 
-  function showShareOptions(payload) {
+  function showShareOptions(payload, state = 'choose') {
+    const descriptions = {
+      choose: 'Xで共有するか、下のテキストをコピーしてください。',
+      'native-failure': '端末の共有画面を利用できませんでした。Xで共有するか、テキストをコピーできます。',
+      'x-failure': 'Xの共有画面を開けませんでした。テキストをコピーして手動で共有できます。',
+    };
+    const description = document.getElementById('share-fallback-desc');
+    if (description) description.textContent = descriptions[state] + ' リンクを知っている人は診断結果を閲覧できます。';
     showFallbackText(`${payload.text}\n${payload.url}`);
   }
 

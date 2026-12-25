@@ -105,6 +105,28 @@ async function startGame(excludeIds) {
   }
 }
 
+// The normal diagnosis may finish before 30 answers. Its progress scale
+// stays fixed even when the API extends the initial twenty-question phase.
+const QUESTION_PROGRESS_MAX = 30;
+
+function updateQuestionProgress({complete = false} = {}) {
+  const progress = document.getElementById('question-progress');
+  const fill = document.getElementById('question-progress-fill');
+  const current = complete ? QUESTION_PROGRESS_MAX : Math.min(QUESTION_PROGRESS_MAX, Math.max(0, answeredCount));
+  const valueText = complete
+    ? '診断完了'
+    : answeredCount >= QUESTION_PROGRESS_MAX
+      ? `${answeredCount}問回答済み（追加質問）`
+      : `${answeredCount}問回答済み、最大${QUESTION_PROGRESS_MAX}問（早めに結果が出ることがあります）`;
+  if (progress) {
+    progress.setAttribute('aria-valuemin', '0');
+    progress.setAttribute('aria-valuemax', String(QUESTION_PROGRESS_MAX));
+    progress.setAttribute('aria-valuenow', String(current));
+    progress.setAttribute('aria-valuetext', valueText);
+  }
+  if (fill) fill.style.width = `${Math.round(current / QUESTION_PROGRESS_MAX * 100)}%`;
+}
+
 function showQuestion(data, previousAnswer = null) {
   resetAnswerPending();
   currentQuestionId = data.question_id;
@@ -116,16 +138,7 @@ function showQuestion(data, previousAnswer = null) {
   const questionNumber = answeredCount + 1;
   const stageLabel = document.getElementById("question-stage-label");
   if (stageLabel) stageLabel.textContent = `質問 ${questionNumber}`;
-  const progress = document.getElementById('question-progress');
-  const progressFill = document.getElementById('question-progress-fill');
-  const total = Math.max(questionNumber, Number(data.total) || 30);
-  const current = Math.min(questionNumber, total);
-  if (progress) {
-    progress.setAttribute('aria-valuemax', String(total));
-    progress.setAttribute('aria-valuenow', String(current));
-    progress.setAttribute('aria-valuetext', `質問 ${current} / ${total}`);
-  }
-  if (progressFill) progressFill.style.width = `${Math.round(current / total * 100)}%`;
+  updateQuestionProgress();
   const context = document.getElementById('question-context');
   if (context) {
     const frame = typeof data.answer_frame === 'string' ? data.answer_frame.trim() : '';
@@ -261,6 +274,7 @@ async function retryPendingAnswer() {
 
 function showGuess(data) {
   resultShown = true;
+  updateQuestionProgress({complete: true});
   setGenieState('reveal');
   window._guessedId = data.fetish_id;
   window._compoundIds = (data.compound || []).map(c => c.fetish_id);

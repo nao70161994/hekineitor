@@ -98,8 +98,9 @@ def _text_bbox(draw, text, font):
 
 def _center_text(draw, x, y, text, font, fill):
     bbox = _text_bbox(draw, text, font)
-    width = bbox[2] - bbox[0]
-    _draw_text_safe(draw, (x - width / 2, y), text, font=font, fill=fill)
+    # Pillow's glyph bounds are offset from its text origin, especially for
+    # Japanese fonts. Callers give the visual top and midpoint, not that origin.
+    _draw_text_safe(draw, (x - (bbox[0] + bbox[2]) / 2, y - bbox[1]), text, font=font, fill=fill)
 
 
 def _mask_signature(font, text):
@@ -148,6 +149,7 @@ def _ascii_name_fallback(name):
 
 
 def _ogp_texts(name, prob, cjk_supported=True):
+    prob = '' if prob is None else str(prob)
     if cjk_supported:
         return {
             'label': 'あなたの『癖』は……',
@@ -172,12 +174,36 @@ def _ogp_texts(name, prob, cjk_supported=True):
 
 
 def _split_ogp_name(name):
-    if len(name) > 12:
-        line1, line2 = name[:12], name[12:24]
-        if len(name) > 24:
-            line2 = name[12:23] + '...'
-        return [line1, line2]
-    return [name]
+    name = name if len(name) <= 30 else name[:29] + '…'
+    if len(name) <= 12:
+        return [name]
+    # Keep the separator with the preceding component where this does not
+    # add a fourth line. Long components use the same 12-character wrap.
+    lines = []
+    while name:
+        cut = min(12, len(name))
+        if len(name) > 12:
+            separator = name.rfind(' × ', 0, cut + 1)
+            if separator >= 4:
+                candidate = separator + 2
+                if len(name[candidate:].lstrip()) <= 12 * (2 - len(lines)):
+                    cut = candidate
+        lines.append(name[:cut].strip())
+        name = name[cut:].lstrip()
+    return lines
+
+
+def _fit_ogp_name(draw, lines, initial_size):
+    # Separate dedicated title and score regions. Measure real ink dimensions
+    # to make long Japanese, wide Latin, and fallback fonts all fit.
+    for size in range(initial_size, 23, -2):
+        font = _load_ogp_font(size, bold=True)
+        boxes = [_text_bbox(draw, line, font) for line in lines]
+        heights = [b[3] - b[1] for b in boxes]
+        total_height = sum(heights) + 10 * (len(lines) - 1)
+        if max((b[2] - b[0] for b in boxes), default=0) <= 860 and total_height <= 188:
+            return font, heights, total_height
+    return font, heights, total_height
 
 
 def generate_png(name, prob):
@@ -215,28 +241,29 @@ def generate_png(name, prob):
     cjk_supported = _font_supports_text(name_font, '眼鏡') and _font_supports_text(label_font, 'へきネイター')
     texts = _ogp_texts(name, prob, cjk_supported=cjk_supported)
 
-    _center_text(draw, 600, 105, texts['label'], label_font, (214, 224, 239))
+    _center_text(draw, 600, 116, texts['label'], label_font, (214, 224, 239))
     lines = _split_ogp_name(texts['name'])
-    y1 = 232 if len(lines) > 1 else 268
-    for i, line in enumerate(lines):
-        y = y1 + i * (name_font_size + 8)
+    name_font, heights, total_height = _fit_ogp_name(draw, lines, name_font_size)
+    y = 174 + (188 - total_height) / 2 + (20 if not texts['prob'] else 0)
+    for line, height in zip(lines, heights):
         _center_text(draw, 603, y + 3, line, name_font, (42, 12, 22))
         _center_text(draw, 600, y, line, name_font, (255, 248, 242))
-    if prob:
-        prob_y = y1 + len(lines) * (name_font_size + 8) + 28
+        y += height + 10
+    if texts['prob']:
         score_bbox = _text_bbox(draw, texts['prob'], prob_font)
         score_width = score_bbox[2] - score_bbox[0]
+        score_height = score_bbox[3] - score_bbox[1]
         badge_w = min(880, max(310, score_width + 48))
         draw.rounded_rectangle(
-            (600 - badge_w // 2, prob_y - 36, 600 + badge_w // 2, prob_y + 20),
+            (600 - badge_w // 2, 384, 600 + badge_w // 2, 450),
             radius=18,
             fill=(36, 20, 28),
             outline=accent,
             width=2,
         )
-        _center_text(draw, 600, prob_y - 25, texts['prob'], prob_font, accent_soft)
-    _center_text(draw, 600, 512, texts['side'], side_font, (190, 202, 220))
-    _center_text(draw, 600, 565, 'hekineitor.onrender.com', small_font, (92, 106, 128))
+        _center_text(draw, 600, 417 - score_height / 2, texts['prob'], prob_font, accent_soft)
+    _center_text(draw, 600, 500, texts['side'], side_font, (190, 202, 220))
+    _center_text(draw, 600, 575, 'hekineitor.onrender.com', small_font, (92, 106, 128))
 
     buf = io.BytesIO()
     img.save(buf, format='PNG', optimize=True)

@@ -13,7 +13,7 @@ describe('HekiShare', () => {
     Object.defineProperty(navigator, 'share', {value: undefined, configurable: true});
     Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ok: false}));
-    document.body.innerHTML = "<div id=modal-share-fallback class=hidden><textarea id=share-fallback-text></textarea></div>";
+    document.body.innerHTML = "<div id=modal-share-fallback class=hidden><p id=share-fallback-desc></p><textarea id=share-fallback-text></textarea></div>";
     window.open = vi.fn();
     window.showToast = vi.fn();
     window.trackGameplayEvent = vi.fn();
@@ -30,6 +30,7 @@ describe('HekiShare', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(document.getElementById("modal-share-fallback").classList.contains("hidden")).toBe(false);
+    expect(document.getElementById('share-fallback-desc').textContent).toContain('端末の共有画面を利用できませんでした');
     expect(writeText).not.toHaveBeenCalled();
     window.HekiShare.copyFallbackText();
     await Promise.resolve();
@@ -42,6 +43,42 @@ describe('HekiShare', () => {
     expect(document.getElementById("modal-share-fallback").classList.contains("hidden")).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
+    expect(document.getElementById('share-fallback-desc').textContent).toContain('リンクを知っている人は診断結果を閲覧できます');
+    expect(document.getElementById('share-fallback-desc').textContent).not.toContain('できませんでした');
+  });
+
+  it('respects cancellation of native sharing without another dialog or failure', async () => {
+    Object.defineProperty(navigator, 'share', {
+      value: vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError')),
+      configurable: true,
+    });
+    window.HekiShare.shareResult();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.getElementById('modal-share-fallback').classList.contains('hidden')).toBe(true);
+    expect(window.open).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    const events = fetch.mock.calls.filter(([url]) => url === '/api/share_event')
+      .map(([, options]) => JSON.parse(options.body));
+    expect(events.some(row => row.event_name === 'web_share_failure')).toBe(false);
+  });
+
+  it('shows relevant copy options when native share throws synchronously', () => {
+    Object.defineProperty(navigator, 'share', {
+      value: vi.fn(() => { throw new Error('unsupported'); }),
+      configurable: true,
+    });
+    window.HekiShare.shareResult();
+    expect(document.getElementById('modal-share-fallback').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('share-fallback-desc').textContent).toContain('端末の共有画面を利用できませんでした');
+  });
+
+  it('shows distinct copy options if X cannot be launched', () => {
+    window.open.mockImplementation(() => { throw new Error('blocked'); });
+    window.HekiShare.openXShare();
+    expect(document.getElementById('modal-share-fallback').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('share-fallback-desc').textContent).toContain('Xの共有画面を開けませんでした');
+    expect(writeText).not.toHaveBeenCalled();
   });
 
   it('opens X only through the dedicated X action', () => {
