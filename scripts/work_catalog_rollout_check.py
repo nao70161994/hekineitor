@@ -197,12 +197,14 @@ def collect_report(
     minimum_seconds = _env_int(environ, 'WORK_CATALOG_MIN_OBSERVATION_SECONDS', 55, minimum=0)
     getter = json_getter or (lambda path: fetch_json(path, environ=environ, timeout=30))
     payloads = []
-    started = monotonic_fn()
+    observed_times = []
     for index in range(samples):
         payloads.append(_fetch_with_retries(getter, '/api/admin/works_health', sleep_fn))
+        observed_times.append(monotonic_fn())
         if index + 1 < samples:
             sleep_fn(interval_seconds)
-    elapsed = monotonic_fn() - started
+    # Time before seeing the first successful fetch is acquisition, not observation.
+    elapsed = observed_times[-1] - observed_times[0]
     return build_report(
         payloads,
         expected_worker_count=expected_workers,
